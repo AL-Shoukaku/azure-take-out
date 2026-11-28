@@ -49,6 +49,7 @@ public class CouponOrderCreateProducer {
         try {
             rabbitTemplate.convertAndSend(RabbitConstants.COUPON_ORDER_CREATE_QUEUE,
                     couponOrderCreateMessage, correlationData);
+            // 等待 mq 的确认结果，最多 5s
             confirm = correlationData.getFuture().get(5, TimeUnit.SECONDS);
         } catch (MessageConversionException e) {
             log.error("购券消息转换失败，订单号={}", orderNumber, e);
@@ -68,16 +69,23 @@ public class CouponOrderCreateProducer {
             }
         }
 
+        // return 不为 null 时，明确失败
         if (correlationData.getReturned() != null) {
             return false;
         }
-        // Spring AMQP 会在通道异常关闭时生成带原因的 NACK，此时投递结果未知。
-        if (confirm.isAck() || confirm.getReason() == null) {
-            return confirm.isAck();
+        // return 为 null 且 confirm.isAck() 为 true 时，明确成功
+        if (confirm.isAck()) {
+            return true;
         }
-        log.warn("购券消息发布结果未知，订单号={}，确认原因={}", orderNumber, confirm.getReason());
-        saveRetryMessage(couponOrderCreateMessage);
-        return true;
+        // rabbit 返回的 nack 是不带 reason 的。
+        // 在没收到 ack 信息但连接断开时， spring 会返回有 reason 的 nack，此时结果未知，重发
+        if (!confirm.isAck() && confirm.getReason() != null) {
+            log.warn("购券消息发布结果未知，订单号={}，确认原因={}", orderNumber, confirm.getReason());
+            saveRetryMessage(couponOrderCreateMessage);
+            return true;
+        }
+
+        return false;
     }
 
     private void saveRetryMessage(CouponOrderCreateMessage message) {
