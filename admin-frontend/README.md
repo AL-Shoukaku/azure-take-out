@@ -1,6 +1,6 @@
 # 碧蓝外卖管理端
 
-管理端采用 Vue 3、Composition API 和 TypeScript 严格模式，提供登录、公共后台布局及七个管理页面。项目整体功能与后端启动步骤见 [项目 README](../README.md)。
+管理端采用 Vue 3、Composition API 和 TypeScript 严格模式，提供登录和公共后台布局，支持商品、员工、订单和优惠券等店铺管理功能。项目整体功能与后端启动步骤见 [项目 README](../README.md)。
 
 ## 主要技术栈及版本
 
@@ -42,7 +42,8 @@ admin-frontend/
 │   │   ├── login/                            # 登录
 │   │   ├── dashboard/                        # 工作台
 │   │   ├── statistics/                       # 数据统计
-│   │   ├── order/                            # 订单列表、详情及处理流程
+│   │   ├── order/                            # 外卖订单与购券订单管理
+│   │   ├── coupon/                           # 优惠券列表、详情与发布表单
 │   │   ├── product/                          # 菜品与套餐共用列表、表单和选菜弹窗
 │   │   ├── category/                         # 分类管理
 │   │   └── employee/                         # 员工管理

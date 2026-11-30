@@ -4,7 +4,7 @@
 
 ## 第一次运行
 
-先启动项目后端、MySQL、Redis。在项目根目录执行以下命令。准备脚本使用 Python 3 标准库，不需要 pip 或 npm 安装依赖。
+先启动 v1.2.0 后端、MySQL、Redis 和 RabbitMQ。在项目根目录执行以下命令。准备脚本使用 Python 3 标准库，不需要 pip 或 npm 安装依赖。
 
 ```bash
 python3 azure-take-out/azure-server/src/test/k6/coupon/prepare.py
@@ -16,7 +16,7 @@ python3 azure-take-out/azure-server/src/test/k6/coupon/prepare.py
 
 ### 1. 性能测试
 
-默认按完整流程执行：同一个用户先查询列表，从列表找到两张专用券，再领取满减券，最后创建代金券订单。用户之间并发，单个用户内部的三步顺序执行，任一步失败就结束该用户本轮流程。
+默认按完整流程执行：同一个用户先查询列表，从列表找到两张专用券，再领取满减券，最后提交异步购券请求。用户之间并发，单个用户内部的三步顺序执行，任一步失败就结束该用户本轮流程。
 
 ```bash
 # 1000个不同用户，每人查询+领取+购买，共3000次目标HTTP请求，100个并发执行用户
@@ -41,7 +41,7 @@ k6 run -e ACTION=list azure-take-out/azure-server/src/test/k6/coupon/performance
 # 只领取满减券
 k6 run -e ACTION=claim azure-take-out/azure-server/src/test/k6/coupon/performance.js
 
-# 只创建待支付购券订单
+# 只提交购券请求
 k6 run -e ACTION=buy azure-take-out/azure-server/src/test/k6/coupon/performance.js
 ```
 
@@ -71,11 +71,11 @@ k6 run -e ACTION=claim azure-take-out/azure-server/src/test/k6/coupon/single-use
 
 ### 4. 购券接口响应与整批建单
 
-同步版用 `buy-response.js` 测购券响应，RabbitMQ 异步版用两个脚本分别测响应和待支付就绪。两者都使用 `prepare.py` 创建的性能测试代金券，默认 100 个 VU、1000 个不同用户。
+v1.2.0 使用 RabbitMQ 异步建单，用 `buy-response.js` 测购券接口响应，用 `buy-orders.js` 测待支付订单就绪。两者都使用 `prepare.py` 创建的性能测试代金券，默认 100 个 VU、1000 个不同用户。
 
 ```bash
 # 只发购券请求，统计发出 HTTP 请求到收到响应的平均 / P95 / P99
-python3 azure-take-out/azure-server/src/test/k6/coupon/prepare.py --label sync-response
+python3 azure-take-out/azure-server/src/test/k6/coupon/prepare.py --label async-response
 k6 run azure-take-out/azure-server/src/test/k6/coupon/buy-response.js
 
 # 在支持单笔订单状态查询的异步版统计整批待支付就绪耗时
@@ -83,7 +83,7 @@ python3 azure-take-out/azure-server/src/test/k6/coupon/prepare.py --label async-
 k6 run azure-take-out/azure-server/src/test/k6/coupon/buy-orders.js
 ```
 
-- `buy-response.js` 检查接口响应成功且有 `data.number`。异步版返回“创建中”时，这一项只代表请求已受理。
+- `buy-response.js` 检查接口响应成功且有 `data.number`。拿到订单号表示购券请求已受理，建单结果由订单状态查询确认。
 - `buy-orders.js` 用每个用户自己的 Token 调用 `GET /user/couponOrder/status?number=...`。返回 `data: null` 时继续查询，返回同号订单的支付信息时记为就绪。业务拒绝或异常响应计为查询异常。整批耗时写入 `batchOrdersReadyMs`，单笔耗时分布写入 `orderReadyDurationMs`。任一订单未确认，整批耗时为 `null`，k6 断言失败。
 - 订单查询在购券响应后立即开始。和前端相同，暂未查到时默认每隔 1 秒再查一次，单笔最多等待 12 秒。可用 `ORDER_POLL_MS` 和 `ORDER_WAIT_MS` 调整。整批耗时包含轮询等待和查询延迟，每个 VU 等本轮查询结束后再发起下一轮。
 - 两个脚本都要求购券接口返回业务成功码 `1` 和字符串订单号 `data.number`，HTTP 200 和 202 均支持。建单结束后用 `verify.sql` 核对订单数、重复订单和库存。
@@ -137,15 +137,15 @@ k6 run -e VUS=100 azure-take-out/azure-server/src/test/k6/coupon/performance.js
 
 ## 测试后清理数据
 
-先保存测试报告和数据库核对结果，再停止后端及压测。在数据库客户端选择本项目的测试数据库，打开本目录的 `cleanup.sql`：
+先保存测试报告和核对结果，确认 `coupon_order_publish_retry` 中没有这批测试订单的待补发记录，再停止后端和压测。在测试数据库中按以下步骤运行 `cleanup.sql`。
 
-1. 保持 `SET @apply = 0;`，完整执行，先看目标数量和检查结果。此时不会删除数据。
+1. 先将 `@apply` 改为 `0`，再完整执行脚本预览目标数量和检查结果。
 2. `@run_id = NULL` 表示匹配所有prepare批次，也可填入具体批次号，只清理一轮。批次号位于测试账号 `k6c_批次号_00000`、测试券 `k6_批次号_p_c` 中。
 3. 检查 `blockers=0`、待清理券名及数量正确，再将 `SET @apply = 1;` 并重新完整执行，清理测试购券订单、已领取的测试券、测试券模板和测试用户。
 
 脚本严格匹配prepare的命名格式，不会清空表，不重置自增ID，测试报告也保留。若测试账号/券关联了外卖订单、使用记录、真实用户、其他券、已支付订单、地址或购物车，`blockers`大于0时整批拒绝删除，需先检查关联情况。
 
-不要重新执行 `db/azure.sql` 来恢复，它会重建表。清理后原 `data/local.json` 里的用户和券已失效，下次运行先重新prepare。以后接入Redis券缓存后，还需按这些测试券ID精确清理相关Key，不要清空整个Redis库。
+按测试券 ID 精确清理对应的 `coupon:info:<id>`、`coupon:stock:<id>`、`coupon:user:<id>` 和 `coupon:order:<id>` 缓存。清理后，下次运行需重新执行 `prepare.py`。
 
 ## 参数
 
