@@ -95,7 +95,7 @@
 mysql -u用户名 -p < db/azure.sql
 ```
 
-脚本使用 `azure_take_out` 数据库，初始化 17 张表并写入演示数据。初始化脚本包含删表语句，已有数据库可按下方升级步骤保留数据。优惠券表初始为空，可在管理端创建并起售优惠券。
+脚本使用 `azure_take_out` 数据库，初始化 17 张表并写run入演示数据。初始化脚本包含删表语句，已有数据库可按下方升级步骤保留数据。优惠券表初始为空，可在管理端创建并起售优惠券。
 
 菜品与套餐的 52 张演示图片位于 [`assets/initImage`](assets/initImage/)，Maven 构建时自动打包到 `classpath:/menu-images/`，无需手动复制。SQL 中的图片地址默认使用 `http://localhost:8080/menu-images/`；调整后端访问地址时，需同步修改 SQL 中的图片 URL。
 
