@@ -15,6 +15,12 @@ azure:
     port: 6379
     database: 0
 
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+
   # 配置 JWT 密钥，可以用 openssl rand -base64 32 随机生成
   jwt:
     admin-secret-key: ""

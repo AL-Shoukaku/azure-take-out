@@ -4,7 +4,7 @@
 
 ## 主要技术栈及版本
 
-Maven、MySQL、Redis 版本为当前本地环境版本。
+Maven、MySQL、Redis 使用表中的本地环境版本，RabbitMQ 连接参数见 [项目 README](../README.md#3-启动后端)。
 
 | 技术 / 组件 | 版本 | 主要用途 |
 | --- | --- | --- |
@@ -13,7 +13,8 @@ Maven、MySQL、Redis 版本为当前本地环境版本。
 | Spring Boot | 3.5.16 | 应用启动与自动配置 |
 | MyBatis | 3.5.19 | 数据持久化与 SQL 映射 |
 | MySQL | 8.4.11 | 业务数据存储 |
-| Redis | 8.0.5 | 缓存与店铺营业状态存储 |
+| Redis | 8.0.5 | 业务缓存、优惠券库存预扣和限领记录 |
+| RabbitMQ / Spring AMQP | 4.0.5 | 异步购券建单、投递确认与死信处理 |
 | JJWT | 0.13.0 | JWT 签发与校验 |
 | Apache POI | 5.5.1 | Excel 运营数据报表生成与导出 |
 
@@ -56,6 +57,7 @@ azure-pojo/
 └── src/main/java/com/azure/
     ├── dto/                                   # 接收请求参数的数据传输对象
     ├── entity/                                # 与数据库表对应的实体类
+    ├── message/                               # RabbitMQ 消息对象
     └── vo/                                    # 返回给前端的响应对象
 ```
 
@@ -71,27 +73,31 @@ azure-server/
     │   │   ├── annotation/                    # 自定义注解
     │   │   ├── aspect/                        # 公共字段自动填充等 AOP 切面
     │   │   ├── cache/                         # CacheClient 缓存组件与 key、TTL 常量
-    │   │   ├── config/                        # MVC、WebSocket、OpenAPI 配置
+    │   │   ├── config/                        # MVC、WebSocket、OpenAPI 和 RabbitMQ 配置
     │   │   ├── controller/                    # 接口控制器
     │   │   │   ├── admin/                     # 管理端接口
     │   │   │   └── user/                      # 用户端接口
     │   │   ├── handler/                       # 全局异常处理
     │   │   ├── interceptor/                   # 管理端与用户端 JWT 拦截器
     │   │   ├── mapper/                        # MyBatis 数据访问接口
+    │   │   ├── mq/                            # RabbitMQ 消息处理
+    │   │   │   └── coupon/                    # 购券消息发送、消费与死信补偿
     │   │   ├── security/
     │   │   │   └── PasswordHasher.java        # Argon2id 密码哈希、验证与旧 MD5 兼容
     │   │   ├── service/                       # 业务服务接口
     │   │   │   └── impl/                      # 业务服务实现
-    │   │   ├── task/                          # 订单定时任务
+    │   │   ├── task/                          # 订单超时、优惠券过期和消息补发任务
     │   │   └── websocket/                     # 来单提醒与催单消息推送
     │   └── resources/
     │       ├── application.yml                # 主配置，默认启用 local 环境
     │       ├── application-local.example.yml  # 本地配置示例
     │       ├── application-local.yml          # 本机配置（不提交 Git）
+    │       ├── lua/                           # 优惠券库存预扣和恢复脚本
     │       ├── mapper/                        # MyBatis SQL 映射文件
     │       └── template/                      # 运营数据报表模板
     └── test/
         ├── java/com/azure/                    # 单元、接口、集成测试与 performance 缓存基准测试
+        ├── k6/coupon/                         # 优惠券压测脚本与数据核对
         └── resources/                        # 测试配置与 SQL 数据
 ```
 

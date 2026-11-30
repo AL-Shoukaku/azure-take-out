@@ -12,6 +12,9 @@ export const currentUser = {
 }
 
 export async function mockUserInfo(page: Page): Promise<void> {
+  await page.route('**/api/coupon/available', (route) =>
+    route.fulfill({ json: { code: 1, data: [] } }),
+  )
   await page.route('**/api/category/list', (route) =>
     route.fulfill({ json: { code: 1, data: [] } }),
   )
@@ -34,6 +37,12 @@ export async function restoreSession(page: Page): Promise<void> {
     .addCookies([{ name: 'user_token', value: 'e2e-user-token', url: 'http://localhost:5174' }])
   await mockUserInfo(page)
   await page.route('**/api/order/historyOrdersByStatusList**', (route) =>
+    route.fulfill({ json: { code: 1, msg: null, data: { total: 0, records: [] } } }),
+  )
+  await page.route('**/api/couponOrder/historyOrders**', (route) =>
+    route.fulfill({ json: { code: 1, msg: null, data: { total: 0, records: [] } } }),
+  )
+  await page.route('**/api/userCoupon/page**', (route) =>
     route.fulfill({ json: { code: 1, msg: null, data: { total: 0, records: [] } } }),
   )
   await page.route('**/api/addressBook/list', (route) =>

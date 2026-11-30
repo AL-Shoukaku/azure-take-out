@@ -20,10 +20,46 @@ export function createAppRouter(
             meta: { section: '在线点餐' },
           },
           {
+            path: 'coupons',
+            meta: { section: '优惠券' },
+            children: [
+              {
+                path: '',
+                name: 'coupons',
+                component: () => import('@/views/coupon/CouponEntryPage.vue'),
+              },
+              {
+                path: 'take',
+                name: 'coupon-take',
+                component: () => import('@/views/coupon/CouponPage.vue'),
+              },
+              {
+                path: 'mine',
+                name: 'coupon-mine',
+                component: () => import('@/views/coupon/MyCouponPage.vue'),
+              },
+            ],
+          },
+          {
             path: 'orders',
-            name: 'orders',
-            component: () => import('@/views/order/OrderPage.vue'),
             meta: { section: '我的订单' },
+            children: [
+              {
+                path: '',
+                name: 'orders',
+                component: () => import('@/views/order/OrderEntryPage.vue'),
+              },
+              {
+                path: 'takeout',
+                name: 'takeout-orders',
+                component: () => import('@/views/order/OrderPage.vue'),
+              },
+              {
+                path: 'coupons',
+                name: 'coupon-orders',
+                component: () => import('@/views/order/CouponOrderPage.vue'),
+              },
+            ],
           },
           {
             path: 'addresses',

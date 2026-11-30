@@ -1,6 +1,6 @@
 # 碧蓝外卖(azure-take-out) —— 基于《苍穹外卖》二次开发的外卖演示平台
 
-![Version](https://img.shields.io/badge/version-v1.1.1-blue)
+![Version](https://img.shields.io/badge/version-v1.2.0-blue)
 
 ## 📖 项目简介
 
@@ -11,7 +11,7 @@
 - [原始代码](https://github.com/smith-gala/2026-source-code)
 - [b站课程视频](https://www.bilibili.com/video/BV1TP411v7v6/?spm_id_from=333.337.search-card.all.click)
 
-本项目在原项目的基础上进行了整理，升级与二次开发。
+本项目在原项目的基础上进行了整理、升级与二次开发。
 
 ## ✨ 项目亮点
 
@@ -21,6 +21,9 @@
 - 将管理端前端升级为 Vue 3、Vite、Element Plus 和 Pinia，制作了新的 logo 和背景图
 - 将用户端前端用 Vue3 重写为网页，解决原版必须注册微信小程序账号才能使用的痛点
 - 将缓存操作进行了封装，使用 Redisson 的互斥锁，缓存控制以及抖动 TTL 的方式来解决缓存击穿、缓存穿透和缓存雪崩问题，为分类列表也加了缓存，性能显著提升。
+- 增加了优惠券功能，实现发券 -> 领券 -> 用券的完整闭环。使用 Redis Lua 原子预扣库存并校验购买资格，解决并发情境下的超卖以及一人一单问题。
+- 使用 RabbitMQ 异步创建购券订单，生产者通过 publisher confirm/return 机制保证消息的可靠投递。用订单号作为唯一标识防止重复消费，消费失败会补偿库存与购买资格，并使用分布式锁保证订单创建与补偿的互斥性。
+
 
 ## 🖼 图片展示
 
@@ -43,6 +46,7 @@
 - **分类管理**：管理菜品与套餐分类，支持新增、修改、删除、查询及启用、禁用。
 - **菜品管理**：维护菜品名称、价格、图片和口味，支持新增、修改、查询、批量删除及起售、停售。
 - **套餐管理**：组合菜品创建套餐，维护套餐信息，支持新增、修改、查询、删除及起售、停售。
+- **优惠券管理**支持发布、编辑、查询和起售、停售代金券与满减券，也可查看购券订单并处理符合条件的退款。
 - **店铺管理**：查看并设置店铺的营业、打烊状态。
 - **订单管理**：按条件和状态查询订单、查看订单详情，执行接单、拒单、取消、派送和完成操作；系统自动取消超时未支付订单，并定时处理派送中的订单。
 - **工作台**：查看今日营业额、有效订单数、订单完成率、平均客单价和新增用户，以及订单、菜品和套餐的状态概览。
@@ -58,17 +62,19 @@
 - **订单操作**：取消尚未接单的订单、向商家催单，或通过“再来一单”将原订单商品加入购物车。
 - **浏览商品**：查看店铺营业状态，按分类浏览菜品和套餐，查看价格、菜品口味及套餐包含的菜品。
 - **购物车**：将菜品或套餐加入购物车，选择口味、调整数量，查看或清空购物车。
-- **下单与支付**：选择收货地址、配送时间和餐具数量，填写订单备注，提交订单并完成支付（当前使用模拟支付）。
+- **下单与支付**：选择收货地址、配送时间和餐具数量，填写订单备注，选择可用优惠券抵扣后提交订单并完成模拟支付。
+- **抢优惠券**：可在优惠券页面免费领取满减券、购买代金券，并查看持有的券和购券订单。
 
 ## 🛠 技术栈
 
 | 模块 | 技术 | 端口 |
 | --- | --- | --- |
-| 后端 | JDK21、Spring Boot 3.5.16、MyBatis、Druid、Redis、WebSocket、JWT、POI、Knife4j | 8080 |
+| 后端 | JDK21、Spring Boot 3.5.16、MyBatis、Druid、Redis、RabbitMQ、WebSocket、JWT、POI、Knife4j | 8080 |
 | 管理端前端 | Vue 3 + TypeScript + Vite + Element Plus + Pinia | 5173（dev server） |
 | 用户端前端 | Vue 3 + TypeScript + Vite + Element Plus + Pinia | 5174（dev server） |
 | 数据库 | MySQL 8，库名 `azure_take_out` | 3306 |
 | 缓存 | Redis，`database` 为 **0** | 6379 |
+| 消息队列 | RabbitMQ，用于异步购券建单 | 5672 |
 
 ## ⚡ 快速开始
 
@@ -81,6 +87,7 @@
 | Maven | 3.9.12 |
 | MySQL | 8.4.11 |
 | Redis | 8.0.5 |
+| RabbitMQ | 4.0.5 |
 
 ### 1. 初始化数据库
 
@@ -88,21 +95,21 @@
 mysql -u用户名 -p < db/azure.sql
 ```
 
-脚本使用 `azure_take_out` 数据库，会重建 11 张业务表并写入演示数据。项目改名后无需迁移旧库。
+脚本使用 `azure_take_out` 数据库，初始化 17 张表并写run入演示数据。初始化脚本包含删表语句，已有数据库可按下方升级步骤保留数据。优惠券表初始为空，可在管理端创建并起售优惠券。
 
 菜品与套餐的 52 张演示图片位于 [`assets/initImage`](assets/initImage/)，Maven 构建时自动打包到 `classpath:/menu-images/`，无需手动复制。SQL 中的图片地址默认使用 `http://localhost:8080/menu-images/`；调整后端访问地址时，需同步修改 SQL 中的图片 URL。
 
-### 2. 启动 Redis
+### 2. 启动 Redis 和 RabbitMQ
 
 ```bash
-sudo systemctl start redis
+sudo systemctl start redis rabbitmq-server
 ```
 
-后端连接的 `database` 是 **0**，确认本地 Redis 已启动且该库可用。
+Redis 默认连接 **0** 号库，RabbitMQ 默认连接本机 **5672** 端口。
 
-全新 Redis 中店铺默认打烊；需要演示下单时，启动两端后先在管理端将店铺切换为营业中。
+首次导入演示库时店铺默认打烊。需要演示下单时，启动两端后先在管理端切换为营业中。
 
-重新导入演示数据或从旧版本升级时，需要删除本项目的商品缓存 `dish_*`、`setmealCache::*`、`setmealDishCache::*`，避免展示旧商品或旧缓存中的 Java 包名导致反序列化失败；保留 `SHOP_STATUS` 等非商品数据。
+重新初始化演示库时，清理该演示环境中与旧数据对应的商品、店铺状态和优惠券缓存。
 
 ### 3. 启动后端
 
@@ -114,6 +121,7 @@ sudo systemctl start redis
 | --- | --- |
 | `azure.datasource.host / port / database / username / password` | 本机 MySQL 地址、端口、库名（默认 `azure_take_out`）、用户名和密码 |
 | `azure.redis.host / port / database` | Redis 地址、端口和库编号（默认 `0`） |
+| `azure.rabbitmq.host / port / username / password` | RabbitMQ 地址、端口及连接账号 |
 | `azure.upload-path` | 上传图片的保存目录，确保后端进程可写；相对路径以启动后端时的工作目录为准 |
 | `azure.jwt` | 服务器密钥，可以用 `openssl rand -base64 32` 生成 |
 
@@ -184,8 +192,3 @@ azure-take-out/
 ## 🗄 数据库设计
 
 见 `db/数据库设计文档.md`。
-
-## 🗺 后续计划
-
-- 实现优惠券模块，包括商家发布优惠券，用户领取优惠券，下单时使用优惠券。
-- 实现对于每个菜品的用户评价功能

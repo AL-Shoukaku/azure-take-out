@@ -1,18 +1,26 @@
 package com.azure.cache;
 
+import com.azure.entity.Coupon;
+import com.azure.entity.CouponOrder;
 import com.azure.exception.CacheBusinessException;
 import com.azure.handler.GlobalExceptionHandler;
+import com.azure.mapper.CouponOrderMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.redisson.api.RKeys;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -21,6 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.concurrent.TimeUnit;
+import java.util.List;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +50,7 @@ class CacheClientTest {
     private final ValueOperations<String, String> valueOps = mock(ValueOperations.class);
     private final ObjectMapper objectMapper = mock(ObjectMapper.class);
     private final RedissonClient redissonClient = mock(RedissonClient.class);
+    private final CouponOrderMapper couponOrderMapper = mock(CouponOrderMapper.class);
     private final RLock lock = mock(RLock.class);
     private final RKeys keys = mock(RKeys.class);
 
@@ -69,6 +79,7 @@ class CacheClientTest {
         ReflectionTestUtils.setField(cacheClient, "stringRedisTemplate", redisTemplate);
         ReflectionTestUtils.setField(cacheClient, "objectMapper", objectMapper);
         ReflectionTestUtils.setField(cacheClient, "redissonClient", redissonClient);
+        ReflectionTestUtils.setField(cacheClient, "couponOrderMapper", couponOrderMapper);
     }
 
     /** 不应该被执行的 loader，一旦执行直接让测试失败 */
@@ -252,6 +263,149 @@ class CacheClientTest {
         cacheClient.deleteByKey(KEY);
 
         verify(redisTemplate).delete(KEY);
+    }
+
+    @Test
+    void reservationRestoreChecksOrderUnderLockBeforeRunningScript() {
+        when(redissonClient.getLock("lock:coupon:order:order-1")).thenReturn(lock);
+        List<String> reservationKeys = List.of("coupon:stock:7", "coupon:user:7", "coupon:order:7");
+        when(redisTemplate.execute(any(RedisScript.class), eq(reservationKeys), eq("25"), eq("order-1")))
+                .thenReturn(-3L);
+
+        assertThat(cacheClient.restoreCouponReservation(7L, 25L, "order-1")).isEqualTo(-3L);
+
+        ArgumentCaptor<RedisScript<Long>> script = ArgumentCaptor.captor();
+        InOrder calls = inOrder(lock, couponOrderMapper, redisTemplate);
+        calls.verify(lock).lock();
+        calls.verify(couponOrderMapper).selectByNumberAndUserId("order-1", 25L);
+        calls.verify(redisTemplate).execute(script.capture(), eq(reservationKeys), eq("25"), eq("order-1"));
+        calls.verify(lock).unlock();
+        assertThat(script.getValue().getResultType()).isEqualTo(Long.class);
+        assertThat(script.getValue().getScriptAsString()).contains("SREM");
+    }
+
+    @Test
+    void reservationRestoreSkipsExistingOrderAndReleasesLock() {
+        when(redissonClient.getLock("lock:coupon:order:order-1")).thenReturn(lock);
+        when(couponOrderMapper.selectByNumberAndUserId("order-1", 25L)).thenReturn(new CouponOrder());
+
+        assertThat(cacheClient.restoreCouponReservation(7L, 25L, "order-1")).isEqualTo(0L);
+
+        verifyNoInteractions(redisTemplate);
+        verify(lock).unlock();
+    }
+
+    @Test
+    void reservationRestoreReleasesLockWhenLookupFails() {
+        when(redissonClient.getLock("lock:coupon:order:order-1")).thenReturn(lock);
+        var failure = new DataAccessResourceFailureException("database unavailable");
+        when(couponOrderMapper.selectByNumberAndUserId("order-1", 25L)).thenThrow(failure);
+
+        assertThatThrownBy(() -> cacheClient.restoreCouponReservation(7L, 25L, "order-1")).isSameAs(failure);
+
+        verifyNoInteractions(redisTemplate);
+        verify(lock).unlock();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {TransactionSynchronization.STATUS_COMMITTED,
+            TransactionSynchronization.STATUS_ROLLED_BACK, TransactionSynchronization.STATUS_UNKNOWN})
+    void claimReservationIsRestoredOnlyAfterConfirmedRollback(int status) {
+        List<String> keys = List.of("coupon:stock:7", "coupon:user:7");
+        when(redisTemplate.execute(any(RedisScript.class), eq(keys), eq("25"), eq("claim:coupon-1")))
+                .thenReturn(0L, 1L);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(cacheClient.checkAndDecrStock(7L, 25L, "coupon-1", Coupon.TYPE_FULL_REDUCTION)).isEqualTo(0L);
+            verify(redisTemplate).execute(any(RedisScript.class), eq(keys), eq("25"), eq("claim:coupon-1"));
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCompletion(status));
+
+            ArgumentCaptor<RedisScript<Long>> scripts = ArgumentCaptor.captor();
+            int expectedCalls = status == TransactionSynchronization.STATUS_ROLLED_BACK ? 2 : 1;
+            verify(redisTemplate, times(expectedCalls))
+                    .execute(scripts.capture(), eq(keys), eq("25"), eq("claim:coupon-1"));
+            if (expectedCalls == 2) {
+                assertThat(scripts.getValue().getScriptAsString()).contains("SREM");
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void rejectedClaimDoesNotRegisterCompensation() {
+        List<String> keys = List.of("coupon:stock:7", "coupon:user:7");
+        when(redisTemplate.execute(any(RedisScript.class), eq(keys), eq("25"), eq("claim:coupon-2")))
+                .thenReturn(-2L);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(cacheClient.checkAndDecrStock(7L, 25L, "coupon-2", Coupon.TYPE_FULL_REDUCTION)).isEqualTo(-2L);
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void stockRestoreRunsOnceWithoutTransaction() {
+        String stockKey = RedisConstants.COUPON_STOCK_KEY_PREFIX + 7;
+
+        cacheClient.incrStockAfterCommit(stockKey);
+
+        verify(redisTemplate).execute(any(RedisScript.class), eq(List.of(stockKey)));
+        verifyNoMoreInteractions(redisTemplate);
+    }
+
+    @Test
+    void stockRestoreWaitsForCommit() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            cacheClient.incrStockAfterCommit(KEY);
+            verifyNoInteractions(redisTemplate);
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            verify(redisTemplate).execute(any(RedisScript.class), eq(List.of(KEY)));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void stockRestoreIsSkippedOnRollback() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            cacheClient.incrStockAfterCommit(KEY);
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+
+            verifyNoInteractions(redisTemplate);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void stockRestoreFailureDoesNotRetryOrPreventOtherCommitCallbacks() {
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of(KEY))))
+                .thenThrow(new DataAccessResourceFailureException("Redis unavailable"));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            cacheClient.incrStockAfterCommit(KEY);
+            cacheClient.incrStockAfterCommit(KEY + ":other");
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            verify(redisTemplate).execute(any(RedisScript.class), eq(List.of(KEY)));
+            verify(redisTemplate).execute(any(RedisScript.class), eq(List.of(KEY + ":other")));
+            verifyNoMoreInteractions(redisTemplate);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test

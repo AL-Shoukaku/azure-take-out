@@ -71,7 +71,7 @@
         :closable="false"
         class="menu-notice"
         ><ElButton type="primary" link @click="paymentOpen = true">继续支付</ElButton
-        ><RouterLink to="/orders">查看我的订单</RouterLink></ElAlert
+        ><RouterLink to="/orders/takeout">查看我的订单</RouterLink></ElAlert
       >
       <section ref="menuArea" class="ordering-area" aria-label="在线点餐">
         <ElTabs
@@ -131,11 +131,13 @@
           <CartPanel
             :closed="shopStatus !== 1"
             :checking="checking || submitting"
+            :coupon-preview="couponPreview"
             @add="changeQuantity('add', $event)"
             @subtract="changeQuantity('subtract', $event)"
             @clean="clearCart"
             @retry="loadCart"
             @checkout="checkout"
+            @select-coupons="openPicker"
           />
         </div>
       </section>
@@ -147,7 +149,19 @@
         :disabled="cartLocked || shopStatus !== 1"
         @add="addProduct"
       />
-      <CheckoutDialog v-model="checkoutOpen" :busy="submitting" @submit="placeOrder" />
+      <CouponPickerDialog
+        v-model="pickerOpen"
+        v-model:selected="selectedCoupons"
+        :subtotal="cart.amount"
+        :fees="fees"
+        :now="couponNow"
+      />
+      <CheckoutDialog
+        v-model="checkoutOpen"
+        :busy="submitting"
+        :coupon-preview="couponPreview"
+        @submit="placeOrder"
+      />
       <PaymentDialog
         v-if="pendingOrder"
         v-model="paymentOpen"
@@ -188,11 +202,22 @@ import CartPanel from './components/CartPanel.vue'
 import ProductCard from './components/ProductCard.vue'
 import ProductDialog from './components/ProductDialog.vue'
 import CheckoutDialog from './components/CheckoutDialog.vue'
+import CouponPickerDialog from './components/CouponPickerDialog.vue'
+import { useCouponPreview } from './useCouponPreview'
+import { previewCoupons } from './couponPreview'
 import { useMenu } from './useMenu'
 import { cartProduct, menuPageSize } from './menuDisplay'
 
 const cart = useCartStore()
 const addresses = useAddressesStore()
+const {
+  selectedCoupons,
+  pickerOpen,
+  now: couponNow,
+  fees,
+  couponPreview,
+  openPicker,
+} = useCouponPreview()
 const {
   categories,
   selectedCategory,
@@ -351,7 +376,22 @@ async function placeOrder(data: OrderSubmission): Promise<void> {
       ElMessage.warning('店铺暂时无法下单，请稍后再试')
       return
     }
-    const result = await submitOrder(data)
+    const coupons = previewCoupons(
+      selectedCoupons.value,
+      cart.amount,
+      fees.value,
+      Date.now(),
+    ).coupons
+    if (coupons.length !== selectedCoupons.value.length) {
+      selectedCoupons.value = coupons
+      couponNow.value = Date.now()
+      ElMessage.warning('部分优惠券已不可用，请核对金额后重新提交订单')
+      return
+    }
+    const result = await submitOrder({
+      ...data,
+      ...(coupons.length ? { userCouponIds: coupons.map((coupon) => coupon.id) } : {}),
+    })
     if (!valid(token)) return
     pendingOrder.value = { id: result.id, number: result.orderNumber, amount: result.orderAmount }
     paid.value = false
