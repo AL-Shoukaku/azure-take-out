@@ -27,6 +27,11 @@ public class CouponOrderPublishRetryTask {
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
 
+    /**
+     * 每个 30 秒，从补发表中取出待补发的消息，尝试重新发送
+     * 如果确认失败，就补偿库存
+     * 如果确认结果未知，重新插入一条新的补发记录
+     */
     @Scheduled(cron = "*/30 * * * * *")
     public void retryPendingMessages() {
         for (CouponOrderPublishRetry record : retryMapper.selectPending(BATCH_SIZE)) {

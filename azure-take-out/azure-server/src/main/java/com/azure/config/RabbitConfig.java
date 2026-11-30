@@ -27,6 +27,9 @@ public class RabbitConfig {
         return new Queue(RabbitConstants.COUPON_ORDER_CREATE_QUEUE);
     }
 
+    /**
+    * 创建优惠券订单创建的死信队列和死信交换机，并将二者绑定
+    */
     @Bean
     public Declarables couponOrderCreateDeadLetterTopology() {
         DirectExchange exchange = new DirectExchange(RabbitConstants.COUPON_ORDER_CREATE_DLX);
@@ -36,25 +39,33 @@ public class RabbitConfig {
                 .with(RabbitConstants.COUPON_ORDER_CREATE_FAILED_ROUTING_KEY));
     }
 
+    /**
+     * 配置创建建单消费者的工厂
+     */
     @Bean
     public SimpleRabbitListenerContainerFactory couponOrderCreateListenerContainerFactory(
             SimpleRabbitListenerContainerFactoryConfigurer configurer,
             ConnectionFactory connectionFactory,
             RabbitTemplate rabbitTemplate) {
+        // 创建工厂对象，并将默认配置应用到工厂中
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
         configurer.configure(factory, connectionFactory);
 
+        // 创建重试耗尽后的处理器
         RepublishMessageRecovererWithConfirms recoverer = new RepublishMessageRecovererWithConfirms(
                 rabbitTemplate,
-                RabbitConstants.COUPON_ORDER_CREATE_DLX,
-                RabbitConstants.COUPON_ORDER_CREATE_FAILED_ROUTING_KEY,
-                CachingConnectionFactory.ConfirmType.CORRELATED);
+                RabbitConstants.COUPON_ORDER_CREATE_DLX,                // 死信交换机
+                RabbitConstants.COUPON_ORDER_CREATE_FAILED_ROUTING_KEY, // 死信路由键
+                CachingConnectionFactory.ConfirmType.CORRELATED         // 配置发送确认机制
+        );
+
+        // 设置重试次数，间隔和，以及超过重试次数后的处理器
         factory.setAdviceChain(RetryInterceptorBuilder.stateless()
                 .maxAttempts(3)
                 .backOffOptions(1000, 1.0, 1000)
                 .recoverer(recoverer)
                 .build());
-        factory.setDefaultRequeueRejected(true);
+        factory.setDefaultRequeueRejected(true);    // 如果死信转发失败，是否重新入队
         return factory;
     }
 

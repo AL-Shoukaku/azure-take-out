@@ -346,6 +346,7 @@ public class CacheClient {
         RLock lock = redissonClient.getLock(RedisConstants.COUPON_ORDER_LOCK_KEY_PREFIX + orderNumber);
         lock.lock();
         try {
+            // 只有数据库中没有订单时才能补偿
             if (couponOrderMapper.selectByNumberAndUserId(orderNumber, userId) != null) {
                 return 0L;
             }

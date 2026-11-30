@@ -48,6 +48,7 @@ public class CouponOrderCreateConsumer {
     @RabbitListener(queues = RabbitConstants.COUPON_ORDER_CREATE_QUEUE,
             containerFactory = "couponOrderCreateListenerContainerFactory")
     public void receiveCouponOrderCreateMessage(CouponOrderCreateMessage message) {
+        // 获取消息内容并校验
         Coupon coupon = message.getCoupon();
         Long userId = message.getUserId();
         String couponNumber = message.getCouponNumber();
@@ -57,9 +58,11 @@ public class CouponOrderCreateConsumer {
             throw new RuntimeException("异常的优惠券订单消息！");
         }
 
+        // 获锁后创建订单。
         RLock lock = redissonClient.getLock(RedisConstants.COUPON_ORDER_LOCK_KEY_PREFIX + orderNumber);
         lock.lock();
         try {
+            // 在数据库没有订单，且缓存中存在该订单号时才能创建，防止重复消费或订单已经被补偿
             if (couponOrderMapper.selectByNumberAndUserId(orderNumber, userId) != null
                     || !cacheClient.hasCouponReservation(coupon.getId(), orderNumber)) {
                 return;
