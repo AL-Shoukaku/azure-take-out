@@ -21,7 +21,7 @@ spring:
       host: ${azure.redis.host}
       port: ${azure.redis.port}
       database: ${azure.redis.database}
-    # password:无密码
+      password: ${azure.redis.password}
   rabbitmq:
     host: ${azure.rabbitmq.host}
     port: ${azure.rabbitmq.port}

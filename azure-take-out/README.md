@@ -13,8 +13,8 @@ Maven、MySQL、Redis 使用表中的本地环境版本，RabbitMQ 连接参数�
 | Spring Boot | 3.5.16 | 应用启动与自动配置 |
 | MyBatis | 3.5.19 | 数据持久化与 SQL 映射 |
 | MySQL | 8.4.11 | 业务数据存储 |
-| Redis | 8.0.5 | 业务缓存、优惠券库存预扣和限领记录 |
-| RabbitMQ / Spring AMQP | 4.0.5 | 异步购券建单、投递确认与死信处理 |
+| Redis | 8.2.13 | 业务缓存、优惠券库存预扣和限领记录 |
+| RabbitMQ / Spring AMQP | 4.4.2 | 异步购券建单、投递确认与死信处理 |
 | JJWT | 0.13.0 | JWT 签发与校验 |
 | Apache POI | 5.5.1 | Excel 运营数据报表生成与导出 |
 
@@ -79,6 +79,9 @@ azure-server/
     │   │   │   └── user/                      # 用户端接口
     │   │   ├── handler/                       # 全局异常处理
     │   │   ├── interceptor/                   # 管理端与用户端 JWT 拦截器
+    │   │   ├── lock/                          # 本地按 key 加锁
+    │   │   │   ├── KeyLock.java               # 可重入锁与锁条目清理
+    │   │   │   └── LockConstants.java         # 锁 key 前缀与缓存抢锁重试次数
     │   │   ├── mapper/                        # MyBatis 数据访问接口
     │   │   ├── mq/                            # RabbitMQ 消息处理
     │   │   │   └── coupon/                    # 购券消息发送、消费与死信补偿
@@ -97,6 +100,8 @@ azure-server/
     │       └── template/                      # 运营数据报表模板
     └── test/
         ├── java/com/azure/                    # 单元、接口、集成测试与 performance 缓存基准测试
+        │   └── lock/                          # 本地锁测试
+        │       └── KeyLockTest.java           # 验证抢锁失败后能清理锁条目
         ├── k6/coupon/                         # 优惠券压测脚本与数据核对
         └── resources/                        # 测试配置与 SQL 数据
 ```

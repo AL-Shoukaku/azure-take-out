@@ -86,8 +86,8 @@
 | JDK | 21 |
 | Maven | 3.9.12 |
 | MySQL | 8.4.11 |
-| Redis | 8.0.5 |
-| RabbitMQ | 4.0.5 |
+| Redis | 8.2.13 |
+| RabbitMQ | 4.4.2 |
 
 ### 1. 初始化数据库
 
