@@ -4,6 +4,8 @@ import com.azure.entity.Coupon;
 import com.azure.entity.CouponOrder;
 import com.azure.exception.CacheBusinessException;
 import com.azure.handler.GlobalExceptionHandler;
+import com.azure.lock.KeyLock;
+import com.azure.lock.LockConstants;
 import com.azure.mapper.CouponOrderMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -15,7 +17,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.redisson.api.RKeys;
-import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -42,6 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CacheClientTest {
 
     private static final String KEY = "cache:dish:1";
+    private static final String CACHE_LOCK_KEY = "lock:" + KEY;
+    private static final String ORDER_LOCK_KEY = "lock:coupon:order:order-1";
     private static final String DISH_JSON = "{\"id\":1,\"name\":\"宫保鸡丁\"}";
     private static final Dish DISH = new Dish(1L, "宫保鸡丁");
 
@@ -51,7 +54,7 @@ class CacheClientTest {
     private final ObjectMapper objectMapper = mock(ObjectMapper.class);
     private final RedissonClient redissonClient = mock(RedissonClient.class);
     private final CouponOrderMapper couponOrderMapper = mock(CouponOrderMapper.class);
-    private final RLock lock = mock(RLock.class);
+    private final KeyLock keyLock = mock(KeyLock.class);
     private final RKeys keys = mock(RKeys.class);
 
     private final CacheClient cacheClient = new CacheClient();
@@ -79,6 +82,7 @@ class CacheClientTest {
         ReflectionTestUtils.setField(cacheClient, "stringRedisTemplate", redisTemplate);
         ReflectionTestUtils.setField(cacheClient, "objectMapper", objectMapper);
         ReflectionTestUtils.setField(cacheClient, "redissonClient", redissonClient);
+        ReflectionTestUtils.setField(cacheClient, "keyLock", keyLock);
         ReflectionTestUtils.setField(cacheClient, "couponOrderMapper", couponOrderMapper);
     }
 
@@ -112,7 +116,7 @@ class CacheClientTest {
         Dish result = cacheClient.getOrLoad(KEY, dishType, loaderShouldNotRun(), 300);
 
         assertThat(result).isEqualTo(DISH);
-        verifyNoInteractions(redissonClient);
+        verifyNoInteractions(keyLock, redissonClient);
     }
 
     @Test
@@ -123,36 +127,34 @@ class CacheClientTest {
         Dish result = cacheClient.getOrLoad(KEY, dishType, loaderShouldNotRun(), 300);
 
         assertThat(result).isNull();
-        verifyNoInteractions(redissonClient);
+        verifyNoInteractions(keyLock, redissonClient);
     }
 
     @Test
     void getOrLoadLoadsFromLoaderAndCachesOnMiss() throws JsonProcessingException {
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
         when(valueOps.get(KEY)).thenReturn(null);
-        when(redissonClient.getLock("lock:" + KEY)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(true);
+        when(keyLock.tryLock(CACHE_LOCK_KEY)).thenReturn(true);
         when(objectMapper.writeValueAsString(DISH)).thenReturn(DISH_JSON);
 
         Dish result = cacheClient.getOrLoad(KEY, dishType, () -> DISH, 300);
 
         assertThat(result).isEqualTo(DISH);
         verify(valueOps).set(eq(KEY), eq(DISH_JSON), anyLong(), eq(TimeUnit.SECONDS));
-        verify(lock).unlock();
+        verify(keyLock).unlock(CACHE_LOCK_KEY);
     }
 
     @Test
     void getOrLoadCachesEmptySentinelWhenLoaderReturnsNull() {
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
         when(valueOps.get(KEY)).thenReturn(null);
-        when(redissonClient.getLock("lock:" + KEY)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(true);
+        when(keyLock.tryLock(CACHE_LOCK_KEY)).thenReturn(true);
 
         Dish result = cacheClient.getOrLoad(KEY, dishType, () -> null, 300);
 
         assertThat(result).isNull();
         verify(valueOps).set(KEY, "", RedisConstants.CACHE_NULL_TTL, TimeUnit.SECONDS);
-        verify(lock).unlock();
+        verify(keyLock).unlock(CACHE_LOCK_KEY);
     }
 
     @Test
@@ -160,14 +162,13 @@ class CacheClientTest {
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
         // 第一次 get 未命中，拿到锁后 double check 命中
         when(valueOps.get(KEY)).thenReturn(null, DISH_JSON);
-        when(redissonClient.getLock("lock:" + KEY)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(true);
+        when(keyLock.tryLock(CACHE_LOCK_KEY)).thenReturn(true);
         when(objectMapper.readValue(DISH_JSON, dishType)).thenReturn(DISH);
 
         Dish result = cacheClient.getOrLoad(KEY, dishType, loaderShouldNotRun(), 300);
 
         assertThat(result).isEqualTo(DISH);
-        verify(lock).unlock();
+        verify(keyLock).unlock(CACHE_LOCK_KEY);
     }
 
     @Test
@@ -175,15 +176,14 @@ class CacheClientTest {
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
         // 第一次 get 未命中且抢锁失败，重试时缓存已被其他线程写入
         when(valueOps.get(KEY)).thenReturn(null, DISH_JSON);
-        when(redissonClient.getLock("lock:" + KEY)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(false);
+        when(keyLock.tryLock(CACHE_LOCK_KEY)).thenReturn(false);
         when(objectMapper.readValue(DISH_JSON, dishType)).thenReturn(DISH);
 
         Dish result = cacheClient.getOrLoad(KEY, dishType, loaderShouldNotRun(), 300);
 
         assertThat(result).isEqualTo(DISH);
-        verify(lock, times(1)).tryLock();
-        verify(lock, never()).unlock();
+        verify(keyLock).tryLock(CACHE_LOCK_KEY);
+        verify(keyLock, never()).unlock(anyString());
     }
 
     @Test
@@ -213,22 +213,20 @@ class CacheClientTest {
     @Test
     void getOrLoadThrowsBusinessExceptionWhenLockRetriesAreExhausted() {
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        when(redissonClient.getLock("lock:" + KEY)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(false);
+        when(keyLock.tryLock(CACHE_LOCK_KEY)).thenReturn(false);
 
         assertThatThrownBy(() -> cacheClient.getOrLoad(KEY, dishType, loaderShouldNotRun(), 300))
                 .isInstanceOf(CacheBusinessException.class)
                 .hasMessage("无法获取缓存锁！");
 
-        verify(lock, times(1 + RedisConstants.LOCK_MAX_RETRY_COUNT)).tryLock();
-        verify(lock, never()).unlock();
+        verify(keyLock, times(1 + LockConstants.CACHE_LOCK_MAX_RETRY_COUNT)).tryLock(CACHE_LOCK_KEY);
+        verify(keyLock, never()).unlock(anyString());
     }
 
     @Test
     void getOrLoadPreservesInterruptWhenThrowingBusinessException() {
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        when(redissonClient.getLock("lock:" + KEY)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(false);
+        when(keyLock.tryLock(CACHE_LOCK_KEY)).thenReturn(false);
 
         Thread.currentThread().interrupt();
         try {
@@ -237,7 +235,7 @@ class CacheClientTest {
                     .hasMessage("缓存加载被中断")
                     .hasCauseInstanceOf(InterruptedException.class);
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
-            verify(lock, never()).unlock();
+            verify(keyLock, never()).unlock(anyString());
         } finally {
             Thread.interrupted();
         }
@@ -246,8 +244,7 @@ class CacheClientTest {
     @Test
     void cacheFailureReturnsUnifiedBusinessErrorThroughGlobalHandler() throws Exception {
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        when(redissonClient.getLock("lock:" + KEY)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(false);
+        when(keyLock.tryLock(CACHE_LOCK_KEY)).thenReturn(false);
 
         MockMvcBuilders.standaloneSetup(new CacheTestController(cacheClient))
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -267,7 +264,6 @@ class CacheClientTest {
 
     @Test
     void reservationRestoreChecksOrderUnderLockBeforeRunningScript() {
-        when(redissonClient.getLock("lock:coupon:order:order-1")).thenReturn(lock);
         List<String> reservationKeys = List.of("coupon:stock:7", "coupon:user:7", "coupon:order:7");
         when(redisTemplate.execute(any(RedisScript.class), eq(reservationKeys), eq("25"), eq("order-1")))
                 .thenReturn(-3L);
@@ -275,36 +271,34 @@ class CacheClientTest {
         assertThat(cacheClient.restoreCouponReservation(7L, 25L, "order-1")).isEqualTo(-3L);
 
         ArgumentCaptor<RedisScript<Long>> script = ArgumentCaptor.captor();
-        InOrder calls = inOrder(lock, couponOrderMapper, redisTemplate);
-        calls.verify(lock).lock();
+        InOrder calls = inOrder(keyLock, couponOrderMapper, redisTemplate);
+        calls.verify(keyLock).lock(ORDER_LOCK_KEY);
         calls.verify(couponOrderMapper).selectByNumberAndUserId("order-1", 25L);
         calls.verify(redisTemplate).execute(script.capture(), eq(reservationKeys), eq("25"), eq("order-1"));
-        calls.verify(lock).unlock();
+        calls.verify(keyLock).unlock(ORDER_LOCK_KEY);
         assertThat(script.getValue().getResultType()).isEqualTo(Long.class);
         assertThat(script.getValue().getScriptAsString()).contains("SREM");
     }
 
     @Test
     void reservationRestoreSkipsExistingOrderAndReleasesLock() {
-        when(redissonClient.getLock("lock:coupon:order:order-1")).thenReturn(lock);
         when(couponOrderMapper.selectByNumberAndUserId("order-1", 25L)).thenReturn(new CouponOrder());
 
         assertThat(cacheClient.restoreCouponReservation(7L, 25L, "order-1")).isEqualTo(0L);
 
         verifyNoInteractions(redisTemplate);
-        verify(lock).unlock();
+        verify(keyLock).unlock(ORDER_LOCK_KEY);
     }
 
     @Test
     void reservationRestoreReleasesLockWhenLookupFails() {
-        when(redissonClient.getLock("lock:coupon:order:order-1")).thenReturn(lock);
         var failure = new DataAccessResourceFailureException("database unavailable");
         when(couponOrderMapper.selectByNumberAndUserId("order-1", 25L)).thenThrow(failure);
 
         assertThatThrownBy(() -> cacheClient.restoreCouponReservation(7L, 25L, "order-1")).isSameAs(failure);
 
         verifyNoInteractions(redisTemplate);
-        verify(lock).unlock();
+        verify(keyLock).unlock(ORDER_LOCK_KEY);
     }
 
     @ParameterizedTest

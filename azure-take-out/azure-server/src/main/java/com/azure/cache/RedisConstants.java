@@ -13,10 +13,6 @@ public class RedisConstants {
     public static final String COUPON_USER_KEY_PREFIX = "coupon:user:"; // 用户购买记录 key 前缀
     public static final String COUPON_ORDER_KEY_PREFIX = "coupon:order:"; // 购券预扣订单号集合 key 前缀
 
-    // 锁 key 前缀
-    public static final String LOCK_KEY_PREFIX = "lock:";               // 锁 key 前缀
-    public static final String COUPON_ORDER_LOCK_KEY_PREFIX = LOCK_KEY_PREFIX + COUPON_ORDER_KEY_PREFIX;
-
     // 过期时间,单位：秒
     public static final long CACHE_NULL_TTL = 60;                   // 无效数据的过期时间
     public static final long CACHE_SHOP_STATUS_TTL = 30 * 60;              // 店铺缓存过期时间
@@ -29,8 +25,6 @@ public class RedisConstants {
     public static final long CACHE_COUPON_USER_MIN_TTL = 30 * 60;      // 优惠券信息缓存最长过期时间
     public static final long CACHE_COUPON_STOCK_MIN_TTL = 30 * 60;      // 优惠券库存缓存过期时间
 
-    // 获取互斥锁的最大重试次数
-    public static final int LOCK_MAX_RETRY_COUNT = 5;
     // 删除缓存的尝试次数
     public static final int DELETE_CACHE_MAX_ATTEMPTS = 3;
 }
