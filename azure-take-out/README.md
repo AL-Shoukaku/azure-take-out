@@ -30,6 +30,39 @@ azure-take-out/
 
 演示商品图片位于仓库根目录的 [`assets/initImage`](../assets/initImage/)。Maven 构建时自动将图片复制到 `classpath:/menu-images/`，由后端通过 `/menu-images/**` 提供访问。
 
+## 用 Docker 运行后端
+
+在**仓库根目录**执行以下命令，让 Maven 能同时读取三个模块和 `assets/initImage`。构建阶段会跳过测试，运行镜像只包含 Java 21 运行环境和可执行 JAR。
+
+```sh
+docker build -f azure-take-out/Dockerfile -t azure-server .
+```
+
+镜像启用 [docker 配置](azure-server/src/main/resources/application-docker.yml)。在 `azure-take-out/.env.local` 中填写以下变量，该文件已被 Git 忽略。分别执行两次 `openssl rand -base64 32`，把不同的结果填入两个 JWT 变量。
+
+```dotenv
+MYSQL_USER=
+MYSQL_PASSWORD=
+RABBITMQ_USER=
+RABBITMQ_PASSWORD=
+JWT_ADMIN_SECRET_KEY=
+JWT_USER_SECRET_KEY=
+```
+
+示例假设已初始化的 MySQL、Redis 和 RabbitMQ 在同一个 Docker 网络中，服务名依次为 `mysql`、`redis`、`rabbitmq`。可用 `MYSQL_HOST`、`REDIS_HOST`、`RABBITMQ_HOST` 覆盖。容器中的 `localhost` 指向后端容器自身。
+
+Redis 默认不使用密码。如果需要认证，在环境文件中增加 `REDIS_URL=redis://:密码@redis:6379/0`，密码中的特殊字符需进行 URL 编码。RabbitMQ 请使用允许跨容器连接的账号。
+
+将 `azure-net` 替换为上述服务所在的网络名。命名卷用于保留上传的图片。
+
+```sh
+docker run --rm --name azure-server --network azure-net \
+  --env-file azure-take-out/.env.local \
+  -p 127.0.0.1:8080:8080 -v azure-uploads:/app/uploads azure-server
+```
+
+启动后访问 [接口文档](http://localhost:8080/doc.html)。
+
 ## 目录结构
 
 ### azure-common
@@ -93,6 +126,7 @@ azure-server/
     │   │   └── websocket/                     # 来单提醒与催单消息推送
     │   └── resources/
     │       ├── application.yml                # 主配置，默认启用 local 环境
+    │       ├── application-docker.yml         # 容器运行配置，从环境变量读取连接参数和密钥
     │       ├── application-local.example.yml  # 本地配置示例
     │       ├── application-local.yml          # 本机配置（不提交 Git）
     │       ├── lua/                           # 优惠券库存预扣和恢复脚本

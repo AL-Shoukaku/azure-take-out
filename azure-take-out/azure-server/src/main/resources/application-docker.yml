@@ -1,0 +1,31 @@
+spring:
+  data:
+    redis:
+      # URL 不含凭据时，Redisson 不会发送空密码 AUTH。
+      url: ${REDIS_URL:redis://${azure.redis.host}:${azure.redis.port}/${azure.redis.database}}
+
+azure:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    host: ${MYSQL_HOST:mysql}
+    port: ${MYSQL_PORT:3306}
+    database: ${MYSQL_DATABASE:azure_take_out}
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+
+  redis:
+    host: ${REDIS_HOST:redis}
+    port: ${REDIS_PORT:6379}
+    database: ${REDIS_DATABASE:0}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER}
+    password: ${RABBITMQ_PASSWORD}
+
+  jwt:
+    admin-secret-key: ${JWT_ADMIN_SECRET_KEY}
+    user-secret-key: ${JWT_USER_SECRET_KEY}
+
+  upload-path: /app/uploads
