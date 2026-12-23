@@ -1,0 +1,27 @@
+# 使用 Docker 内置 DNS，在后端容器重建后重新解析地址。
+upstream api_server {
+    zone api_server 64k;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    server ${BACKEND_ADDR} resolve;
+}
+
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    client_max_body_size 2m;
+    # 后端根据请求的主机名和端口生成上传图片的完整 URL。
+    proxy_set_header Host $http_host;
+
+    location /api/ {
+        proxy_pass http://api_server/user/;
+    }
+
+    location ~ ^/(images|menu-images)/ {
+        proxy_pass http://api_server;
+    }
+
+    # Vue Router 使用 History 模式，刷新子页面时仍需返回应用入口。
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
