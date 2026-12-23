@@ -3,7 +3,7 @@ services:
   mysql:
     image: mysql:8.4
     container_name: azure-mysql
-    restart: unless-stopped
+    restart: "no"
     environment:
       TZ: Asia/Shanghai
       MYSQL_DATABASE: azure_take_out
@@ -29,7 +29,7 @@ services:
   redis:
     image: redis:8.2
     container_name: azure-redis
-    restart: unless-stopped
+    restart: "no"
     command: ["redis-server", "/redis.conf"]
     configs:
       - source: redis-config
@@ -49,7 +49,7 @@ services:
     container_name: azure-rabbitmq
     # 节点名依赖主机名，重建容器后仍使用原有消息目录。
     hostname: azure-rabbitmq
-    restart: unless-stopped
+    restart: "no"
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-azure}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?请设置 RabbitMQ 密码}
@@ -70,7 +70,7 @@ services:
       context: .
       dockerfile: azure-take-out/Dockerfile
     container_name: azure-server
-    restart: unless-stopped
+    restart: "no"
     depends_on:
       mysql:
         condition: service_healthy
@@ -106,7 +106,8 @@ services:
 
   admin-frontend:
     build: ./admin-frontend
-    restart: unless-stopped
+    container_name: azure-admin-frontend
+    restart: "no"
     depends_on:
       backend:
         condition: service_healthy
@@ -120,7 +121,8 @@ services:
 
   user-frontend:
     build: ./user-frontend
-    restart: unless-stopped
+    container_name: azure-user-frontend
+    restart: "no"
     depends_on:
       backend:
         condition: service_healthy
