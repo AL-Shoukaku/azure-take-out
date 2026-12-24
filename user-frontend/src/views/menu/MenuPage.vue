@@ -102,7 +102,12 @@
             <ElEmpty
               v-else-if="!filtered.length"
               description="这个分类暂时没有在售餐点，看看其他分类吧"
-            />
+              :image-size="144"
+            >
+              <template #image>
+                <img src="@/assets/images/status/menu-empty.webp" alt="" width="144" height="144" />
+              </template>
+            </ElEmpty>
             <div v-else class="product-grid">
               <ProductCard
                 v-for="product in visibleProducts"

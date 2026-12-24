@@ -35,19 +35,12 @@
         @detail="openDetail(coupon.id)"
       />
     </div>
-    <div v-else class="empty-state">
-      <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <path
-          d="M8 12h32v9a4 4 0 0 0 0 8v9H8v-9a4 4 0 0 0 0-8v-9Zm22 0v5m0 6v4m0 6v5"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      <h2>还没有相关优惠券</h2>
-      <p>去抢一张，下单时即可抵扣。</p>
-    </div>
+    <ListEmptyState
+      v-else
+      :image="emptyImage"
+      title="还没有相关优惠券"
+      description="去抢一张，下单时即可抵扣。"
+    />
 
     <nav
       v-if="total > userCouponPageSize && !loading && !error"
@@ -86,6 +79,8 @@ import {
   ElTabs,
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import emptyImage from '@/assets/images/status/my-coupons-empty.webp'
+import ListEmptyState from '@/components/ListEmptyState.vue'
 import MyCouponCard from './components/MyCouponCard.vue'
 import MyCouponDetailDialog from './components/MyCouponDetailDialog.vue'
 import { userCouponPageSize, userCouponTabs, type UserCouponTab } from './myCouponDisplay'
@@ -168,8 +163,7 @@ h1 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
 }
-.loading-card,
-.empty-state {
+.loading-card {
   padding: 28px;
   border: 1px solid #e2e9f4;
   border-radius: 12px;
@@ -180,27 +174,6 @@ h1 {
   justify-content: center;
   overflow: auto;
   margin-top: 30px;
-}
-.empty-state {
-  padding-block: 60px;
-  text-align: center;
-}
-.empty-state svg {
-  width: 52px;
-  height: 52px;
-  margin-bottom: 20px;
-  color: #98b4e4;
-}
-.empty-state h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 500;
-}
-.empty-state p {
-  margin: 12px 0 0;
-  color: #8491a6;
-  font-size: 14px;
-  line-height: 1.8;
 }
 @media (max-width: 1199px) {
   .order-grid {

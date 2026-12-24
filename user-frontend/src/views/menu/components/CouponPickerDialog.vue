@@ -43,7 +43,16 @@
         </div>
       </article>
     </div>
-    <ElEmpty v-else description="暂无未使用的优惠券" :image-size="80" />
+    <ElEmpty v-else description="暂无未使用的优惠券" :image-size="104">
+      <template #image>
+        <img
+          src="@/assets/images/status/coupon-picker-empty.webp"
+          alt=""
+          width="104"
+          height="104"
+        />
+      </template>
+    </ElEmpty>
     <ElPagination
       v-if="total > pageSize && !loading && !error"
       class="picker-pagination"
