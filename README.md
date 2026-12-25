@@ -1,6 +1,6 @@
 # 碧蓝外卖(azure-take-out) —— 基于《苍穹外卖》二次开发的外卖演示平台
 
-![Version](https://img.shields.io/badge/version-v1.2.0-blue)
+![Version](https://img.shields.io/badge/version-v1.3.0-blue)
 
 ## 📖 项目简介
 
@@ -23,7 +23,7 @@
 - 将缓存操作进行了封装，使用 `KeyLock` 在单个后端实例内合并同一个 key 的缓存回填，用空值缓存和抖动 TTL 分别减少缓存穿透和缓存雪崩。
 - 增加了优惠券功能，实现发券 -> 领券 -> 用券的完整闭环。使用 Redis Lua 原子预扣库存并校验购买资格，解决并发情境下的超卖以及一人一单问题。
 - 使用 RabbitMQ 异步创建购券订单，生产者通过 publisher confirm/return 确认投递。消费端按订单号去重，失败时补偿库存与购买资格。建单和补偿按订单号共用 `KeyLock`，这部分互斥依赖两者运行在同一个后端实例。
-
+- 支持 Docker Compose 一键启动管理端、用户端、后端、MySQL、Redis 和 RabbitMQ，首次启动时自动初始化空数据库。
 
 ## 🖼 图片展示
 
@@ -196,7 +196,7 @@ azure-take-out/
 ├── db/
 │   ├── azure.sql                              # 建库建表与初始数据，默认密码使用 Argon2id 哈希
 │   └── 数据库设计文档.md
-├── docker-compose.yml                         # Docker Compose 配置文件
+├── docker-compose.yaml                        # Docker Compose 配置文件
 ├── .gitignore                                 # 构建产物、本地配置等忽略规则
 ├── CHANGELOG.md                               # 版本更新日志
 └── README.md                                  # 项目说明与运行指南
