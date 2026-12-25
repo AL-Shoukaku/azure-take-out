@@ -36,15 +36,9 @@
           <span>¥6 <small>配送费</small></span
           ><span>¥1 / 件 <small>打包费</small></span>
         </div>
-        <RouterLink class="delivery-address" to="/addresses"
-          ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"
-              stroke="currentColor"
-              stroke-width="1.6"
-            />
-            <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="1.6" /></svg
-          ><span
+        <RouterLink class="delivery-address" to="/addresses">
+          <img src="@/assets/images/icons/location.svg" alt="" width="30" height="30" />
+          <span
             ><small>配送至</small><b>{{ selectedAddress?.detail || '请选择收货地址' }}</b></span
           ><span aria-hidden="true">›</span></RouterLink
         >
@@ -586,11 +580,8 @@ h1 span {
   color: #465872;
   text-decoration: none;
 }
-.delivery-address svg {
-  width: 20px;
-  height: 23px;
+.delivery-address img {
   flex-shrink: 0;
-  color: var(--user-primary);
 }
 .delivery-address > span:nth-child(2) {
   min-width: 0;
@@ -708,10 +699,12 @@ h1 span {
     max-width: 240px;
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 1050px) {
   .ordering-area {
-    scroll-margin-top: 136px;
+    scroll-margin-top: 148px;
   }
+}
+@media (max-width: 900px) {
   .menu-workspace {
     grid-template-columns: 1fr;
   }

@@ -11,7 +11,8 @@
   >
     <div class="coupon-success">
       <img
-        :src="successImage"
+        :src="result.kind === 'claim' ? claimImage : paymentImage"
+        :class="{ 'payment-image': result.kind === 'payment' }"
         :alt="result.kind === 'claim' ? '领取成功插画' : '支付成功插画'"
         width="140"
         height="140"
@@ -46,7 +47,8 @@
 import { useRouter } from 'vue-router'
 import { ElButton, ElDialog } from 'element-plus'
 import { money } from '@/utils/pricing'
-import successImage from '@/assets/images/status/payment-success.webp'
+import claimImage from '@/assets/images/status/coupon-claim-success.webp'
+import paymentImage from '@/assets/images/status/payment-success.webp'
 import { formatActivityTime } from '../couponDisplay'
 import type { CouponReceipt } from '../couponOrders'
 
@@ -71,8 +73,10 @@ function goToMenu(): void {
   max-width: 100%;
   height: auto;
   margin: 0 auto 16px;
-  border-radius: 50%;
   object-fit: contain;
+}
+.payment-image {
+  border-radius: 50%;
 }
 .coupon-success h2 {
   margin: 0 0 12px;

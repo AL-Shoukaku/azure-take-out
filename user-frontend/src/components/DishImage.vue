@@ -1,16 +1,13 @@
 <template>
   <div class="dish-image">
     <img v-if="src && !failed" :src="src" :alt="name" loading="lazy" @error="failed = true" />
-    <span v-else class="dish-image-fallback" role="img" :aria-label="`${name}，暂无图片`">
-      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <path
-          d="M5 16h22M7 16a9 9 0 0 1 18 0M16 5v2M4 23h24M9 27h14"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
-      </svg>
-    </span>
+    <img
+      v-else
+      class="dish-image-fallback"
+      src="@/assets/images/status/dish-placeholder.webp"
+      :alt="`${name}，暂无图片`"
+      loading="lazy"
+    />
   </div>
 </template>
 <script setup lang="ts">
@@ -39,15 +36,8 @@ img {
   object-fit: cover;
 }
 .dish-image-fallback {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-  color: #9aadc8;
-}
-svg {
-  width: 34px;
-  height: 34px;
+  object-fit: contain;
+  padding: 10%;
 }
 @media (max-width: 600px) {
   .dish-image {

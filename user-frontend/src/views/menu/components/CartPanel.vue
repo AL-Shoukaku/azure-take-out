@@ -2,14 +2,8 @@
   <aside class="cart-panel" aria-label="我的餐袋" :aria-busy="cart.busy || cart.loading">
     <header class="cart-heading">
       <h2>
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M5 7h14l2 14H3L5 7Zm3 0V5a4 4 0 0 1 8 0v2"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linejoin="round"
-          /></svg
-        >我的餐袋 <span>{{ cart.count }}</span>
+        <img src="@/assets/images/icons/meal-bag.svg" alt="" width="24" height="24" />
+        我的餐袋 <span>{{ cart.count }}</span>
       </h2>
       <ElBadge
         class="coupon-picker-badge"
@@ -22,8 +16,10 @@
           class="coupon-picker-button"
           :disabled="locked"
           @click="$emit('selectCoupons')"
-          >选择优惠券</ElButton
         >
+          <img src="@/assets/images/icons/coupons.svg" alt="" width="20" height="20" />
+          选择优惠券
+        </ElButton>
       </ElBadge>
       <ElButton
         class="cart-clean"
@@ -148,7 +144,7 @@ const locked = computed(() => cart.busy || cart.loading || !!cart.error || props
   flex-direction: column;
   min-width: 0;
   max-height: calc(100dvh - 128px);
-  padding: 22px;
+  padding: 22px 16px;
   border: 1px solid var(--user-border);
   border-radius: 16px;
   background: #fff;
@@ -158,26 +154,22 @@ const locked = computed(() => cart.busy || cart.loading || !!cart.error || props
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
   padding-bottom: 20px;
   border-bottom: 1px solid #e6edf7;
 }
 h2 {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   color: #354661;
-  font-size: 16px;
+  font-size: 15px;
   white-space: nowrap;
 }
-h2 svg {
-  width: 20px;
-  height: 20px;
-  color: var(--user-primary);
-}
 h2 span {
-  padding: 3px 7px;
+  padding: 3px 4px;
   border-radius: 4px;
   background: #edf3ff;
   color: var(--user-primary);
@@ -195,10 +187,13 @@ h2 span {
 }
 .cart-heading .coupon-picker-button {
   height: 30px;
-  padding: 6px 8px;
+  padding: 4px;
   border-radius: 6px;
   font-size: 12px;
   flex-shrink: 0;
+}
+.coupon-picker-button img {
+  margin-right: 3px;
 }
 .coupon-picker-badge {
   margin-left: auto;
@@ -358,6 +353,17 @@ h3 {
 }
 .cart-skeleton {
   margin-top: 24px;
+}
+@media (max-width: 1050px) and (min-width: 901px) {
+  .cart-panel {
+    top: 136px;
+    max-height: calc(100dvh - 156px);
+  }
+}
+@media (max-width: 360px), (min-width: 901px) and (max-width: 1200px) {
+  .cart-panel {
+    padding-inline: 12px;
+  }
 }
 @media (max-width: 900px) {
   .cart-panel {

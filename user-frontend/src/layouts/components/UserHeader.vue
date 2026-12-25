@@ -13,15 +13,7 @@
           :to="item.path"
           active-class="is-active"
         >
-          <svg class="navigation-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              :d="item.icon"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+          <img class="navigation-icon" :src="item.icon" alt="" />
           <span>{{ item.label }}</span>
         </RouterLink>
       </nav>
@@ -45,33 +37,22 @@ import { RouterLink } from 'vue-router'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { useSessionStore } from '@/stores/session'
 import logo from '@/assets/images/brand/logo-with-name.webp'
+import diningIcon from '@/assets/images/icons/dining.svg'
+import couponsIcon from '@/assets/images/icons/coupons.svg'
+import ordersIcon from '@/assets/images/icons/orders.svg'
+import locationIcon from '@/assets/images/icons/location.svg'
+import profileIcon from '@/assets/images/icons/profile.svg'
 
 defineProps<{ loading: boolean }>()
 
 const session = useSessionStore()
 const username = computed(() => session.user?.username || '用户')
 const navigation = [
-  {
-    path: '/menu',
-    label: '在线点餐',
-    icon: 'M4 3v5a3 3 0 0 0 6 0V3M7 3v18m9-18v18m0-18c4 0 4 9 0 9',
-  },
-  {
-    path: '/coupons',
-    label: '优惠券',
-    icon: 'M4 5h16v5a2 2 0 0 0 0 4v5H4v-5a2 2 0 0 0 0-4V5Zm11 0v3m0 3v2m0 3v3',
-  },
-  { path: '/orders', label: '我的订单', icon: 'M7 3h10v3H7zM7 5H4v16h16V5h-3M8 11h8m-8 4h8' },
-  {
-    path: '/addresses',
-    label: '收货地址',
-    icon: 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
-  },
-  {
-    path: '/profile',
-    label: '我的',
-    icon: 'M20 21v-2a8 8 0 0 0-16 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
-  },
+  { path: '/menu', label: '在线点餐', icon: diningIcon },
+  { path: '/coupons', label: '优惠券', icon: couponsIcon },
+  { path: '/orders', label: '我的订单', icon: ordersIcon },
+  { path: '/addresses', label: '收货地址', icon: locationIcon },
+  { path: '/profile', label: '我的', icon: profileIcon },
 ]
 </script>
 
@@ -148,8 +129,8 @@ const navigation = [
 }
 
 .navigation-icon {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
 }
 
@@ -205,7 +186,7 @@ const navigation = [
   .main-navigation {
     grid-column: 1 / -1;
     justify-content: center;
-    gap: 40px;
+    gap: clamp(16px, 3.5vw, 40px);
   }
 
   .navigation-link {
@@ -213,22 +194,28 @@ const navigation = [
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .header-inner {
     padding-inline: 20px;
   }
 
   .main-navigation {
     justify-content: space-between;
-    gap: 12px;
+    gap: 4px;
   }
 
   .navigation-link {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 60px;
     font-size: 14px;
+    line-height: 20px;
   }
 
   .navigation-icon {
-    display: none;
+    width: 24px;
+    height: 24px;
   }
 
   .user-link {

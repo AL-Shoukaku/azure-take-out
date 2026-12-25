@@ -44,7 +44,10 @@
         :aria-label="coupon.name"
       >
         <div class="coupon-top">
-          <span class="coupon-type">{{ coupon.type === 1 ? '代金券' : '满减券' }}</span>
+          <span class="coupon-type">
+            <CouponIcon :type="coupon.type" />
+            {{ coupon.type === 1 ? '代金券' : '满减券' }}</span
+          >
           <span class="coupon-state" :class="{ 'is-active': state === 'active' }">{{
             stateNames[state]
           }}</span>
@@ -125,6 +128,7 @@ import {
 } from './couponOrders'
 import emptyImage from '@/assets/images/status/coupons-empty.webp'
 import ListEmptyState from '@/components/ListEmptyState.vue'
+import CouponIcon from './components/CouponIcon.vue'
 import CouponPaymentDialog from './components/CouponPaymentDialog.vue'
 import CouponSuccessDialog from './components/CouponSuccessDialog.vue'
 
@@ -367,11 +371,18 @@ h1 {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 18px 22px;
+  padding: 14px 22px;
   background: #eff6ff;
   font-size: 12px;
 }
+.coupon-type .coupon-icon {
+  width: 32px;
+  height: 32px;
+}
 .coupon-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--user-primary);
   font-weight: 500;
 }

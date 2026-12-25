@@ -10,17 +10,11 @@
       }}</span>
     </div>
     <div class="card-summary">
-      <span class="coupon-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none">
-          <path
-            d="M4 5h16v5a2 2 0 0 0 0 4v5H4v-5a2 2 0 0 0 0-4V5Zm11 0v3m0 3v2m0 3v3"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </span>
+      <CouponIcon
+        :type="coupon.type"
+        :used="coupon.status === 2"
+        :inactive="coupon.status === 3 || coupon.status === 4"
+      />
       <div class="summary-text">
         <h2 :title="coupon.name">{{ coupon.name }}</h2>
         <p class="coupon-offer">{{ couponOffer(coupon) }}</p>
@@ -39,6 +33,7 @@
 </template>
 <script setup lang="ts">
 import { ElButton } from 'element-plus'
+import CouponIcon from './CouponIcon.vue'
 import type { UserCoupon } from '@/api/userCoupons'
 import { couponOffer } from '../couponDisplay'
 import { userCouponStatusNames, userCouponTimes } from '../myCouponDisplay'
@@ -108,20 +103,6 @@ time {
   gap: 14px;
   margin-block: 24px 18px;
 }
-.coupon-icon {
-  display: grid;
-  width: 76px;
-  height: 76px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 9px;
-  color: #6f93d8;
-  background: #eff6ff;
-}
-.coupon-icon svg {
-  width: 34px;
-  height: 34px;
-}
 .summary-text {
   flex: 1;
   min-width: 0;
@@ -185,10 +166,6 @@ dd {
   }
   .card-summary {
     gap: 10px;
-  }
-  .coupon-icon {
-    width: 64px;
-    height: 64px;
   }
 }
 </style>
