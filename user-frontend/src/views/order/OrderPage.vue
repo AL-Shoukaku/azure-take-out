@@ -39,19 +39,12 @@
         @action="handleAction(order, $event)"
       />
     </div>
-    <div v-else class="empty-state">
-      <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <path
-          d="M14 6h22v36H8V6h6Zm2 0V3h12v6H16V6Zm0 12h12m-12 8h12m-12 8h8"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      <h2>还没有相关订单</h2>
-      <p>去挑选喜欢的美食，开启下一顿美味。</p>
-    </div>
+    <ListEmptyState
+      v-else
+      :image="emptyImage"
+      title="还没有相关订单"
+      description="去挑选喜欢的美食，开启下一顿美味。"
+    />
 
     <nav
       v-if="total > orderPageSize && !loading && !error"
@@ -109,6 +102,8 @@ import { cancelOrder, remindOrder, repeatOrder, type Order } from '@/api/orders'
 import { useCartStore } from '@/stores/cart'
 import { useAddressesStore } from '@/stores/addresses'
 import { getToken } from '@/utils/auth'
+import emptyImage from '@/assets/images/status/takeout-orders-empty.webp'
+import ListEmptyState from '@/components/ListEmptyState.vue'
 import MerchantContactDialog from '@/components/MerchantContactDialog.vue'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 import PaymentSuccessDialog from '@/components/PaymentSuccessDialog.vue'
@@ -287,8 +282,7 @@ h1 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
 }
-.loading-card,
-.empty-state {
+.loading-card {
   padding: 28px;
   border: 1px solid #e2e9f4;
   border-radius: 12px;
@@ -299,27 +293,6 @@ h1 {
   justify-content: center;
   overflow: auto;
   margin-top: 30px;
-}
-.empty-state {
-  padding-block: 60px;
-  text-align: center;
-}
-.empty-state svg {
-  width: 52px;
-  height: 52px;
-  margin-bottom: 20px;
-  color: #98b4e4;
-}
-.empty-state h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 500;
-}
-.empty-state p {
-  margin: 12px 0 0;
-  color: #8491a6;
-  font-size: 14px;
-  line-height: 1.8;
 }
 @media (max-width: 1199px) {
   .order-grid {

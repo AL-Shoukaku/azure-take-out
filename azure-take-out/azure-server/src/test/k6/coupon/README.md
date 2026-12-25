@@ -4,7 +4,7 @@
 
 ## 第一次运行
 
-先启动 v1.2.0 后端、MySQL、Redis 和 RabbitMQ。在项目根目录执行以下命令。准备脚本使用 Python 3 标准库，不需要 pip 或 npm 安装依赖。
+先启动 v1.3.0 后端、MySQL、Redis 和 RabbitMQ。在项目根目录执行以下命令。准备脚本使用 Python 3 标准库，不需要 pip 或 npm 安装依赖。
 
 ```bash
 python3 azure-take-out/azure-server/src/test/k6/coupon/prepare.py
@@ -71,7 +71,7 @@ k6 run -e ACTION=claim azure-take-out/azure-server/src/test/k6/coupon/single-use
 
 ### 4. 购券接口响应与整批建单
 
-v1.2.0 使用 RabbitMQ 异步建单，用 `buy-response.js` 测购券接口响应，用 `buy-orders.js` 测待支付订单就绪。两者都使用 `prepare.py` 创建的性能测试代金券，默认 100 个 VU、1000 个不同用户。
+购券订单通过 RabbitMQ 异步创建，用 `buy-response.js` 测购券接口响应，用 `buy-orders.js` 测待支付订单就绪。两者都使用 `prepare.py` 创建的性能测试代金券，默认 100 个 VU、1000 个不同用户。
 
 ```bash
 # 只发购券请求，统计发出 HTTP 请求到收到响应的平均 / P95 / P99

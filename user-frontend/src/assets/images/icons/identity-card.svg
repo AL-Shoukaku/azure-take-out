@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" stroke="#233d85" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <defs>
+    <linearGradient id="blue" x2="0.28" y2="1"><stop stop-color="#80d7ff"/><stop offset=".45" stop-color="#428aff"/><stop offset="1" stop-color="#2946c8"/></linearGradient>
+    <linearGradient id="gold" x2="0.14" y2="1"><stop stop-color="#fff3a9"/><stop offset=".45" stop-color="#ffca54"/><stop offset="1" stop-color="#f19531"/></linearGradient>
+    <linearGradient id="paper" x2="0.32" y2="1"><stop stop-color="#fff"/><stop offset=".65" stop-color="#f6faff"/><stop offset="1" stop-color="#b4d5ff"/></linearGradient>
+  </defs>
+  <rect x="2" y="8" width="36" height="26" rx="4" fill="url(#blue)"/>
+  <rect x="5" y="12" width="30" height="19" rx="2" fill="url(#paper)" stroke-width="1.2"/>
+  <path d="M9 27c0-6 10-6 10 0Z" fill="#4b8af2"/>
+  <circle cx="14" cy="19" r="3" fill="url(#gold)"/>
+  <path d="M23 20h8m-8 5h5" stroke="#5895ef" stroke-width="2.5"/>
+  <path d="M20 7Q8-2 10 10q0 5 10 0 11 6 10-2 0-8-10-1Z" fill="url(#blue)"/>
+  <circle cx="20" cy="8" r="3.2" fill="url(#gold)"/>
+</svg>

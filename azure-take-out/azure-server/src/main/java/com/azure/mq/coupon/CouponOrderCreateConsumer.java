@@ -1,18 +1,17 @@
 package com.azure.mq.coupon;
 
 import com.azure.cache.CacheClient;
-import com.azure.cache.RedisConstants;
 import com.azure.entity.Coupon;
 import com.azure.entity.CouponOrder;
 import com.azure.entity.User;
 import com.azure.exception.BaseException;
+import com.azure.lock.KeyLock;
+import com.azure.lock.LockConstants;
 import com.azure.mapper.CouponMapper;
 import com.azure.mapper.CouponOrderMapper;
 import com.azure.mapper.UserMapper;
 import com.azure.message.CouponOrderCreateMessage;
 import com.azure.mq.RabbitConstants;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -33,7 +32,7 @@ public class CouponOrderCreateConsumer {
     private CouponMapper couponMapper;
 
     @Autowired
-    private RedissonClient redissonClient;
+    private KeyLock keyLock;
 
     @Autowired
     private CacheClient cacheClient;
@@ -59,8 +58,8 @@ public class CouponOrderCreateConsumer {
         }
 
         // 获锁后创建订单。
-        RLock lock = redissonClient.getLock(RedisConstants.COUPON_ORDER_LOCK_KEY_PREFIX + orderNumber);
-        lock.lock();
+        String lockKey = LockConstants.COUPON_ORDER_LOCK_KEY_PREFIX + orderNumber;
+        keyLock.lock(lockKey);
         try {
             // 在数据库没有订单，且缓存中存在该订单号时才能创建，防止重复消费或订单已经被补偿
             if (couponOrderMapper.selectByNumberAndUserId(orderNumber, userId) != null
@@ -76,7 +75,7 @@ public class CouponOrderCreateConsumer {
                 }
             });
         } finally {
-            lock.unlock();
+            keyLock.unlock(lockKey);
         }
     }
 

@@ -1,6 +1,6 @@
 # 碧蓝外卖(azure-take-out) —— 基于《苍穹外卖》二次开发的外卖演示平台
 
-![Version](https://img.shields.io/badge/version-v1.2.0-blue)
+![Version](https://img.shields.io/badge/version-v1.3.0-blue)
 
 ## 📖 项目简介
 
@@ -20,10 +20,10 @@
 - 将 JJWT,FastJson,POI,MD5 等过于老旧的组件或不安全的算法进行了升级或替换
 - 将管理端前端升级为 Vue 3、Vite、Element Plus 和 Pinia，制作了新的 logo 和背景图
 - 将用户端前端用 Vue3 重写为网页，解决原版必须注册微信小程序账号才能使用的痛点
-- 将缓存操作进行了封装，使用 Redisson 的互斥锁，缓存控制以及抖动 TTL 的方式来解决缓存击穿、缓存穿透和缓存雪崩问题，为分类列表也加了缓存，性能显著提升。
+- 将缓存操作进行了封装，使用 `KeyLock` 在单个后端实例内合并同一个 key 的缓存回填，用空值缓存和抖动 TTL 分别减少缓存穿透和缓存雪崩。
 - 增加了优惠券功能，实现发券 -> 领券 -> 用券的完整闭环。使用 Redis Lua 原子预扣库存并校验购买资格，解决并发情境下的超卖以及一人一单问题。
-- 使用 RabbitMQ 异步创建购券订单，生产者通过 publisher confirm/return 机制保证消息的可靠投递。用订单号作为唯一标识防止重复消费，消费失败会补偿库存与购买资格，并使用分布式锁保证订单创建与补偿的互斥性。
-
+- 使用 RabbitMQ 异步创建购券订单，生产者通过 publisher confirm/return 确认投递。消费端按订单号去重，失败时补偿库存与购买资格。建单和补偿按订单号共用 `KeyLock`，这部分互斥依赖两者运行在同一个后端实例。
+- 支持 Docker Compose 一键启动管理端、用户端、后端、MySQL、Redis 和 RabbitMQ，首次启动时自动初始化空数据库。
 
 ## 🖼 图片展示
 
@@ -67,98 +67,115 @@
 
 ## 🛠 技术栈
 
-| 模块 | 技术 | 端口 |
-| --- | --- | --- |
-| 后端 | JDK21、Spring Boot 3.5.16、MyBatis、Druid、Redis、RabbitMQ、WebSocket、JWT、POI、Knife4j | 8080 |
-| 管理端前端 | Vue 3 + TypeScript + Vite + Element Plus + Pinia | 5173（dev server） |
-| 用户端前端 | Vue 3 + TypeScript + Vite + Element Plus + Pinia | 5174（dev server） |
-| 数据库 | MySQL 8，库名 `azure_take_out` | 3306 |
-| 缓存 | Redis，`database` 为 **0** | 6379 |
-| 消息队列 | RabbitMQ，用于异步购券建单 | 5672 |
+| 模块 | 技术 |
+| --- | --- |
+| 后端 | JDK21、Spring Boot 3.5.16、MyBatis、Druid、Redis、RabbitMQ、WebSocket、JWT、POI、Knife4j |
+| 前端 | Vue 3 + TypeScript + Vite + Element Plus + Pinia |
+| 数据库 | MySQL 8.4，用于持久化数据|
+| 缓存 | Redis 8.2，用于缓存菜品、优惠券及预扣记录等信息|
+| 消息队列 | RabbitMQ 4.4，用于异步购券建单 |
 
 ## ⚡ 快速开始
 
-### 环境信息
+支持本地运行和 Docker 启动两种方式。**以下命令均从仓库根目录执行**。
+
+### 方式一：本地运行
+
+#### 1. 准备环境
+
+安装 JDK、Maven 和 Node.js 环境，启动 MySQL 、Redis 和 RabbitMQ。详细版本信息见下表：
 
 | 环境/工具 | 版本或说明 |
 | --- | --- |
-| 操作系统 | Windows + WSL2(Ubuntu26.04) |
 | JDK | 21 |
-| Maven | 3.9.12 |
-| MySQL | 8.4.11 |
-| Redis | 8.0.5 |
-| RabbitMQ | 4.0.5 |
+| Maven | 3.9 |
+| Node.js | 24.15.0+ |
+| MySQL | 8.4 |
+| Redis | 8.2 |
+| RabbitMQ | 4.4 |
 
-### 1. 初始化数据库
+#### 2. 初始化数据库
 
-```bash
-mysql -u用户名 -p < db/azure.sql
-```
-
-脚本使用 `azure_take_out` 数据库，初始化 17 张表并写run入演示数据。初始化脚本包含删表语句，已有数据库可按下方升级步骤保留数据。优惠券表初始为空，可在管理端创建并起售优惠券。
-
-菜品与套餐的 52 张演示图片位于 [`assets/initImage`](assets/initImage/)，Maven 构建时自动打包到 `classpath:/menu-images/`，无需手动复制。SQL 中的图片地址默认使用 `http://localhost:8080/menu-images/`；调整后端访问地址时，需同步修改 SQL 中的图片 URL。
-
-### 2. 启动 Redis 和 RabbitMQ
+首次运行时导入 [db/azure.sql](db/azure.sql)。**脚本会删除并重建 `azure_take_out` 库中的同名表，已有数据请勿重复导入。**
 
 ```bash
-sudo systemctl start redis rabbitmq-server
+mysql -u root -p < db/azure.sql
 ```
 
-Redis 默认连接 **0** 号库，RabbitMQ 默认连接本机 **5672** 端口。
+初始演示图片位于 [`assets/initImage`](assets/initImage/)
 
-首次导入演示库时店铺默认打烊。需要演示下单时，启动两端后先在管理端切换为营业中。
+#### 3. 启动后端
 
-重新初始化演示库时，清理该演示环境中与旧数据对应的商品、店铺状态和优惠券缓存。
-
-### 3. 启动后端
-
-先把 `azure-take-out/azure-server/src/main/resources/application-local.example.yml` 复制为同目录的 `application-local.yml`。后端默认启用 `local` 配置；`application-local.yml` 已加入 `.gitignore`。
-
-在 `application-local.yml` 中填写：
+首次配置时，将 [application-local.example.yml](azure-take-out/azure-server/src/main/resources/application-local.example.yml) 复制为同目录下的 `application-local.yml`。核对 MySQL、Redis 和 RabbitMQ 的连接信息，执行两次 `openssl rand -base64 32`，将结果分别填入两个 JWT 密钥字段。
 
 | 配置项 | 说明 |
 | --- | --- |
 | `azure.datasource.host / port / database / username / password` | 本机 MySQL 地址、端口、库名（默认 `azure_take_out`）、用户名和密码 |
 | `azure.redis.host / port / database` | Redis 地址、端口和库编号（默认 `0`） |
 | `azure.rabbitmq.host / port / username / password` | RabbitMQ 地址、端口及连接账号 |
-| `azure.upload-path` | 上传图片的保存目录，确保后端进程可写；相对路径以启动后端时的工作目录为准 |
+| `azure.upload-path` | 上传图片的保存目录|
 | `azure.jwt` | 服务器密钥，可以用 `openssl rand -base64 32` 生成 |
 
-上传目录以 `azure.upload-path` 为根目录，管理端图片保存到 `admin/`，用户头像保存到 `user/`；上传时会自动创建对应子目录。
+在 IDEA 中打开 `azure-take-out` 目录，等待 Maven 依赖加载完成后运行 [AzureApplication](azure-take-out/azure-server/src/main/java/com/azure/AzureApplication.java)。
 
-用户端使用账号密码登录。项目当前支付流程使用模拟支付成功，无需配置第三方支付商户号或证书。
 
-然后运行 `azure-take-out/azure-server` 下的 `com.azure.AzureApplication`，服务端口 **8080**。
+#### 4. 启动前端
 
-可以从 http://localhost:8080/doc.html 查看后端接口文档
-
-### 4. 启动管理端前端
-
-需要 Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`。
+打开两个终端，分别运行以下命令。首次运行或依赖变化时执行 `npm ci`。
 
 ```bash
+# 终端一，管理端
 cd admin-frontend
 npm ci
 npm run dev
 ```
 
-开发服务固定使用 http://localhost:5173，端口被占用时直接报错。
-
-### 5. 启动用户端前端
-
-需要 Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`。
-
 ```bash
+# 终端二，用户端
 cd user-frontend
 npm ci
 npm run dev
 ```
 
-开发服务固定使用 http://localhost:5174，端口被占用时直接报错。
+#### 5. 访问地址与默认账号
 
-### 默认账号
+访问管理端：http://localhost:5173
+访问用户端：http://localhost:5174
+访问后端接口文档：http://localhost:8080/doc.html
 
+默认账号：
+| 端 | 账号 | 密码 |
+| --- | --- | --- |
+| 管理端 | `admin` | `123456` |
+| 用户端 | `demo01` | `123456` |
+
+### 方式二：Docker 启动
+
+安装 Docker 和 Docker Compose。首次运行时，将 [.env.example](.env.example) 复制为根目录下的 `.env.local`，按文件注释填写密码和密钥。已有配置请保留。
+
+Compose 会启动前后端、MySQL、Redis 和 RabbitMQ，首次启动时自动初始化数据库。如果当前用户没有 Docker 权限，请在命令前加 `sudo`。
+
+第一次构建与启动：
+
+```bash
+# 构建并启动项目，代码未变时可省略 --build
+docker compose --env-file .env.local up -d --build --wait
+```
+
+后续的停止与启动：
+
+```bash
+# 停止项目，保留数据
+docker compose --env-file .env.local stop
+# 启动项目
+docker compose --env-file .env.local start
+```
+
+访问管理端：http://localhost:5173
+访问用户端：http://localhost:5174
+访问后端接口文档：http://localhost:8080/doc.html
+
+默认账号：
 | 端 | 账号 | 密码 |
 | --- | --- | --- |
 | 管理端 | `admin` | `123456` |
@@ -179,7 +196,9 @@ azure-take-out/
 ├── db/
 │   ├── azure.sql                              # 建库建表与初始数据，默认密码使用 Argon2id 哈希
 │   └── 数据库设计文档.md
+├── docker-compose.yaml                        # Docker Compose 配置文件
 ├── .gitignore                                 # 构建产物、本地配置等忽略规则
+├── CHANGELOG.md                               # 版本更新日志
 └── README.md                                  # 项目说明与运行指南
 ```
 

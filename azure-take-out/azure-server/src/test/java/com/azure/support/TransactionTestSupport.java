@@ -1,6 +1,7 @@
 package com.azure.support;
 
 import com.azure.cache.CacheClient;
+import com.azure.lock.KeyLock;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.redisson.api.RKeys;
@@ -26,11 +27,12 @@ public abstract class TransactionTestSupport extends SqlTestSupport {
     }
     protected <T> T transactionalMapper(Class<T> type) { return new SqlSessionTemplate(factory).getMapper(type); }
     protected static void inject(Object target,String field,Object value) { ReflectionTestUtils.setField(target,field,value); }
-    /** 内部依赖全部 mock 的真实 CacheClient，供手动装配的服务实现注入使用（成功提交事务后 afterCommit 清缓存也能安全执行） */
+    /** 使用模拟 Redis 的 CacheClient，供手动装配的事务测试使用。 */
     protected static CacheClient mockedCacheClient() {
         CacheClient client = new CacheClient();
         inject(client,"stringRedisTemplate",mock(StringRedisTemplate.class));
         inject(client,"objectMapper",new ObjectMapper());
+        inject(client,"keyLock",new KeyLock());
         RedissonClient redisson = mock(RedissonClient.class);
         when(redisson.getKeys()).thenReturn(mock(RKeys.class));
         inject(client,"redissonClient",redisson);

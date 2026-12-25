@@ -3,6 +3,7 @@ package com.azure.service.impl;
 import com.azure.cache.CacheClient;
 import com.azure.cache.RedisConstants;
 import com.azure.json.JacksonObjectMapper;
+import com.azure.lock.KeyLock;
 import com.azure.mapper.CouponMapper;
 import com.azure.support.ServiceTestSupport;
 import com.azure.vo.coupon.AvailableCouponVO;
@@ -11,8 +12,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -31,8 +30,7 @@ class CouponListCacheTest extends ServiceTestSupport {
     @Mock private CouponMapper mapper;
     @Mock private StringRedisTemplate redis;
     @Mock private ValueOperations<String, String> values;
-    @Mock private RedissonClient redisson;
-    @Mock private RLock lock;
+    @Mock private KeyLock keyLock;
     private final JacksonObjectMapper json = new JacksonObjectMapper();
 
     @BeforeEach
@@ -40,7 +38,7 @@ class CouponListCacheTest extends ServiceTestSupport {
         CacheClient cache = new CacheClient();
         ReflectionTestUtils.setField(cache, "stringRedisTemplate", redis);
         ReflectionTestUtils.setField(cache, "objectMapper", json);
-        ReflectionTestUtils.setField(cache, "redissonClient", redisson);
+        ReflectionTestUtils.setField(cache, "keyLock", keyLock);
         ReflectionTestUtils.setField(service, "cacheClient", cache);
         when(redis.opsForValue()).thenReturn(values);
     }
@@ -68,7 +66,7 @@ class CouponListCacheTest extends ServiceTestSupport {
 
         assertThat(service.queryAvailableCoupons()).usingRecursiveComparison().isEqualTo(expected);
 
-        verifyNoInteractions(mapper, redisson);
+        verifyNoInteractions(mapper, keyLock);
         verify(values, never()).set(anyString(), anyString(), anyLong(), any(TimeUnit.class));
     }
 
@@ -76,8 +74,8 @@ class CouponListCacheTest extends ServiceTestSupport {
     @ValueSource(booleans = {false, true})
     void missingListLoadsAndCachesJsonWithShortExpiry(boolean empty) throws Exception {
         List<AvailableCouponVO> expected = coupons(empty);
-        when(redisson.getLock(RedisConstants.LOCK_KEY_PREFIX + RedisConstants.COUPON_LIST_KEY)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(true);
+        String lockKey = "lock:coupon:list";
+        when(keyLock.tryLock(lockKey)).thenReturn(true);
         when(mapper.getAvailableCoupons()).thenReturn(expected);
 
         assertThat(service.queryAvailableCoupons()).isEqualTo(expected);
@@ -86,6 +84,6 @@ class CouponListCacheTest extends ServiceTestSupport {
         verify(values).set(eq(RedisConstants.COUPON_LIST_KEY), eq(json.writeValueAsString(expected)),
                 longThat(ttl -> ttl >= RedisConstants.CACHE_COUPON_LIST_TTL * 0.9
                         && ttl <= RedisConstants.CACHE_COUPON_LIST_TTL * 1.1), eq(TimeUnit.SECONDS));
-        verify(lock).unlock();
+        verify(keyLock).unlock(lockKey);
     }
 }

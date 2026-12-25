@@ -1,0 +1,12 @@
+# 只发送后端构建所需的文件，路径相对于仓库根目录。
+**
+!assets/initImage/*.jpg
+!azure-take-out/pom.xml
+!azure-take-out/azure-common/pom.xml
+!azure-take-out/azure-common/src/main/**
+!azure-take-out/azure-pojo/pom.xml
+!azure-take-out/azure-pojo/src/main/**
+!azure-take-out/azure-server/pom.xml
+!azure-take-out/azure-server/src/main/**
+**/application-local*.yml
+**/src/main/resources/menu-images/**

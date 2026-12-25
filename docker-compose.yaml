@@ -1,0 +1,143 @@
+# 在仓库根目录执行 docker compose --env-file .env.local up -d --build --wait
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: azure-mysql
+    restart: "no"
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_DATABASE: azure_take_out
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请设置 MySQL root 密码}
+      MYSQL_USER: ${MYSQL_USER:-azure}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请设置 MySQL 应用密码}
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # MySQL 只在首次初始化空数据卷时执行此脚本。
+      - ./db/azure.sql:/docker-entrypoint-initdb.d/01-azure.sql:ro
+    healthcheck:
+      # 用应用账号通过 TCP 查询初始化脚本最后创建的表。
+      test: >-
+        MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE"
+        -e 'SELECT 1 FROM coupon_order_publish_retry LIMIT 1'
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 20
+
+  redis:
+    image: redis:8.2
+    container_name: azure-redis
+    restart: "no"
+    command: ["redis-server", "/redis.conf"]
+    configs:
+      - source: redis-config
+        target: /redis.conf
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?请设置 Redis 密码}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.4-management
+    container_name: azure-rabbitmq
+    # 节点名依赖主机名，重建容器后仍使用原有消息目录。
+    hostname: azure-rabbitmq
+    restart: "no"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-azure}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?请设置 RabbitMQ 密码}
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      start_period: 20s
+      retries: 12
+
+  backend:
+    build:
+      context: .
+      dockerfile: azure-take-out/Dockerfile
+    container_name: azure-server
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      MYSQL_USER: ${MYSQL_USER:-azure}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请设置 MySQL 应用密码}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?请设置 Redis 密码}@redis:6379/0
+      RABBITMQ_USER: ${RABBITMQ_USER:-azure}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?请设置 RabbitMQ 密码}
+      JWT_ADMIN_SECRET_KEY: ${JWT_ADMIN_SECRET_KEY:?请设置管理端 JWT 密钥}
+      JWT_USER_SECRET_KEY: ${JWT_USER_SECRET_KEY:?请设置用户端 JWT 密钥}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - uploads:/app/uploads
+    healthcheck:
+      # 使用 JRE 镜像自带的 Bash 探测 HTTP，避免额外安装 curl。
+      test: |
+        exec bash -ec '
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf "GET /doc.html HTTP/1.0\r\n\r\n" >&3
+          read -r protocol status rest <&3
+          test "$$status" = 200
+        '
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+
+  admin-frontend:
+    build: ./admin-frontend
+    container_name: azure-admin-frontend
+    restart: "no"
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5173:80"
+    healthcheck: &frontend-healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  user-frontend:
+    build: ./user-frontend
+    container_name: azure-user-frontend
+    restart: "no"
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5174:80"
+    healthcheck: *frontend-healthcheck
+
+configs:
+  redis-config:
+    content: |
+      appendonly yes
+      requirepass ${REDIS_PASSWORD:?请设置 Redis 密码}
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+  uploads:

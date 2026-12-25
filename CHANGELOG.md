@@ -2,6 +2,25 @@
 
 记录碧蓝外卖基于《苍穹外卖》的主要功能扩展、问题修复和技术升级，按版本从新到旧排列。点击版本号可查看对应阶段的代码变更。
 
+## [v1.3.0] - 2026-12-25
+
+### Docker 部署
+
+- 新增前后端 Dockerfile 和 Docker Compose 配置，一条命令即可构建并启动管理端、用户端、后端、MySQL、Redis 和 RabbitMQ。
+- 两个前端分别使用 Nginx 提供静态资源并转发接口请求。Compose 根据健康检查结果按依赖顺序启动服务。
+- 提供 `.env.example` 配置示例，支持自定义端口和密码。MySQL 首次使用空数据卷时自动导入 `db/azure.sql`。
+
+### 用户端界面
+
+- 为订单和优惠券入口、列表空状态、默认头像、菜品缺图和领券成功弹窗添加 Q 版插画。
+- 更新导航栏、餐袋、收货地址和个人资料图标，手机端导航同时显示图标和文字。
+- 用蓝色和金色区分满减券与代金券，为已使用的券添加勾选标记，已过期和已退款的券显示为灰色。
+
+### 后端与运行环境
+
+- 缓存回填、购券建单与补偿改用 `KeyLock` 按键加锁，替换原有的 Redisson 分布式锁。互斥仅在单个后端实例内生效。
+- 将 Redis 升级到 8.2，RabbitMQ 升级到 4.4。
+
 ## [v1.2.0] - 2026-11-30
 
 ### 优惠券
@@ -150,6 +169,7 @@
 - 修复地址修改字段不完整、取消订单未记录取消时间，以及完成配送未记录实际送达时间等问题。
 - 修复管理端实时提醒，移除定时发送的 WebSocket 演示广播，并完善微信登录失败与 HTTP 请求异常处理。
 
+[v1.3.0]: https://github.com/AL-Shoukaku/azure-take-out/compare/v1.2.0...v1.3.0
 [v1.2.0]: https://github.com/AL-Shoukaku/azure-take-out/compare/v1.1.1...v1.2.0
 [v1.1.1]: https://github.com/AL-Shoukaku/azure-take-out/compare/v1.1.0...v1.1.1
 [v1.1.0]: https://github.com/AL-Shoukaku/azure-take-out/compare/v1.0.0...v1.1.0

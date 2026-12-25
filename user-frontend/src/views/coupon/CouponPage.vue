@@ -44,7 +44,10 @@
         :aria-label="coupon.name"
       >
         <div class="coupon-top">
-          <span class="coupon-type">{{ coupon.type === 1 ? '代金券' : '满减券' }}</span>
+          <span class="coupon-type">
+            <CouponIcon :type="coupon.type" />
+            {{ coupon.type === 1 ? '代金券' : '满减券' }}</span
+          >
           <span class="coupon-state" :class="{ 'is-active': state === 'active' }">{{
             stateNames[state]
           }}</span>
@@ -84,19 +87,12 @@
         </div>
       </article>
     </div>
-    <div v-else class="empty-state">
-      <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <path
-          d="M8 12h32v9a4 4 0 0 0 0 8v9H8v-9a4 4 0 0 0 0-8v-9Zm22 0v5m0 6v4m0 6v5"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      <h2>暂无在售优惠券</h2>
-      <p>商家还没有可领取或购买的优惠券，稍后再来看看吧。</p>
-    </div>
+    <ListEmptyState
+      v-else
+      :image="emptyImage"
+      title="暂无在售优惠券"
+      description="商家还没有可领取或购买的优惠券，稍后再来看看吧。"
+    />
     <CouponPaymentDialog
       v-if="paymentOrder"
       v-model="paymentOpen"
@@ -130,6 +126,9 @@ import {
   type CouponPaymentOrder,
   type CouponReceipt,
 } from './couponOrders'
+import emptyImage from '@/assets/images/status/coupons-empty.webp'
+import ListEmptyState from '@/components/ListEmptyState.vue'
+import CouponIcon from './components/CouponIcon.vue'
 import CouponPaymentDialog from './components/CouponPaymentDialog.vue'
 import CouponSuccessDialog from './components/CouponSuccessDialog.vue'
 
@@ -356,8 +355,7 @@ h1 {
   gap: 24px;
 }
 .coupon-card,
-.loading-card,
-.empty-state {
+.loading-card {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--user-border);
@@ -373,11 +371,18 @@ h1 {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 18px 22px;
+  padding: 14px 22px;
   background: #eff6ff;
   font-size: 12px;
 }
+.coupon-type .coupon-icon {
+  width: 32px;
+  height: 32px;
+}
 .coupon-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--user-primary);
   font-weight: 500;
 }
@@ -466,22 +471,6 @@ dd {
 }
 .loading-card {
   padding: 28px;
-}
-.empty-state {
-  padding: 64px 24px;
-  text-align: center;
-}
-.empty-state svg {
-  width: 52px;
-  height: 52px;
-  margin-bottom: 20px;
-  color: #98b4e4;
-}
-.empty-state p {
-  margin: 12px 0 0;
-  color: #8491a6;
-  font-size: 14px;
-  line-height: 1.8;
 }
 @media (max-width: 1200px) {
   .coupon-grid {

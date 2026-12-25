@@ -32,15 +32,7 @@
           </div>
         </div>
         <ElButton class="edit-button" type="primary" @click="editDialogOpen = true">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="m16 3 5 5M4 16 17 3a2 2 0 0 1 4 4L8 20l-5 1 1-5Z"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+          <img src="@/assets/images/icons/quill.svg" alt="" />
           编辑资料
         </ElButton>
       </section>
@@ -48,15 +40,7 @@
       <div class="profile-details">
         <section class="profile-card basic-card" aria-labelledby="basic-title">
           <h2 id="basic-title" class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="7" r="4" stroke="currentColor" stroke-width="1.6" />
-              <path
-                d="M4 21v-2a8 8 0 0 1 16 0v2"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-              />
-            </svg>
+            <img src="@/assets/images/icons/identity-card.svg" alt="" />
             基本信息
           </h2>
           <dl class="info-grid">
@@ -89,21 +73,7 @@
 
         <section class="profile-card security-card" aria-labelledby="security-title">
           <h2 id="security-title" class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="m12 3 8 4v6c0 5-8 9-8 9s-8-4-8-9V7l8-4Z"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linejoin="round"
-              />
-              <path
-                d="m8 12 3 3 5-5"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
+            <img src="@/assets/images/icons/shield.svg" alt="" />
             账号安全
           </h2>
           <div class="security-item">
@@ -252,9 +222,9 @@ h1 {
   border-radius: 8px;
 }
 
-.edit-button svg {
-  width: 18px;
-  height: 18px;
+.edit-button img {
+  width: 22px;
+  height: 22px;
   margin-right: 8px;
 }
 
@@ -276,9 +246,9 @@ h1 {
   line-height: 28px;
 }
 
-.card-title svg {
-  width: 21px;
-  height: 21px;
+.card-title img {
+  width: 28px;
+  height: 28px;
 }
 
 .info-grid {

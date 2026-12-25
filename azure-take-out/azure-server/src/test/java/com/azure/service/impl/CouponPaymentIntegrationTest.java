@@ -6,6 +6,7 @@ import com.azure.entity.Coupon;
 import com.azure.entity.CouponOrder;
 import com.azure.entity.UserCoupon;
 import com.azure.exception.BaseException;
+import com.azure.lock.KeyLock;
 import com.azure.mapper.CouponMapper;
 import com.azure.mapper.CouponOrderMapper;
 import com.azure.mapper.UserCouponMapper;
@@ -20,8 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -68,13 +67,11 @@ class CouponPaymentIntegrationTest extends TransactionTestSupport {
         CouponOrderCreateProducer producer = new CouponOrderCreateProducer();
         inject(producer, "rabbitTemplate", rabbitTemplate);
 
-        RedissonClient redisson = mock(RedissonClient.class);
-        when(redisson.getLock(anyString())).thenReturn(mock(RLock.class));
         consumer = new CouponOrderCreateConsumer();
         inject(consumer, "userMapper", transactionalMapper(UserMapper.class));
         inject(consumer, "couponOrderMapper", orders);
         inject(consumer, "couponMapper", coupons);
-        inject(consumer, "redissonClient", redisson);
+        inject(consumer, "keyLock", new KeyLock());
         inject(consumer, "cacheClient", cacheClient);
         inject(consumer, "transactionTemplate", new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
 

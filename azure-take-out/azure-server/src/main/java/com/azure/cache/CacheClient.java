@@ -2,13 +2,14 @@ package com.azure.cache;
 
 import com.azure.entity.Coupon;
 import com.azure.exception.CacheBusinessException;
+import com.azure.lock.KeyLock;
+import com.azure.lock.LockConstants;
 import com.azure.mapper.CouponMapper;
 import com.azure.mapper.CouponOrderMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.redisson.client.RedisException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,8 +28,6 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-import static jodd.util.ThreadUtil.sleep;
-
 @Component
 @Slf4j
 public class CacheClient {
@@ -41,6 +40,9 @@ public class CacheClient {
 
     @Autowired
     private RedissonClient redissonClient;
+
+    @Autowired
+    private KeyLock keyLock;
 
     @Autowired
     private CouponMapper couponMapper;
@@ -105,7 +107,7 @@ public class CacheClient {
 
     /**
      * 从 Redis 中根据 key 获取对象，如果不存在则使用 loader 加载数据并缓存，缓存时间为 ttl 秒
-     * 缓存更新时使用分布式互斥锁，避免缓存击穿
+     * 缓存未命中时使用本地互斥锁，避免同一实例并发回源
      * @param key       缓存的键
      * @param type      对象的类型
      * @param loader    加载数据的函数
@@ -121,12 +123,11 @@ public class CacheClient {
         }
 
         // 缓存未命中，尝试获取互斥锁，获取后才能加载数据并缓存，防止缓存击穿
-        String lockKey = "lock:" + key;
-        RLock lock = redissonClient.getLock(lockKey);
-        boolean lockAcquired = lock.tryLock();
+        String lockKey = LockConstants.CACHE_LOCK_KEY_PREFIX + key;
+        boolean lockAcquired = keyLock.tryLock(lockKey);
 
         // 获取不到锁，最多重试 5 次，每次等待 50 毫秒，检查缓存仍未命中时重试
-        for (int retry = 0; retry < RedisConstants.LOCK_MAX_RETRY_COUNT && !lockAcquired; retry++) {
+        for (int retry = 0; retry < LockConstants.CACHE_LOCK_MAX_RETRY_COUNT && !lockAcquired; retry++) {
 
             try {
                 Thread.sleep(50); // 等待 50 毫秒后重试
@@ -138,7 +139,7 @@ public class CacheClient {
             if (value != null) {
                 return (value.isEmpty()) ? null : deSerialize(value, type);
             }
-            lockAcquired = lock.tryLock();
+            lockAcquired = keyLock.tryLock(lockKey);
         }
         if (!lockAcquired) {
             throw new CacheBusinessException("无法获取缓存锁！");
@@ -161,7 +162,7 @@ public class CacheClient {
             }
         } finally {
             // 释放锁，double check 或加载数据抛异常时也不能泄漏锁
-            lock.unlock();
+            keyLock.unlock(lockKey);
         }
         return result;
     }
@@ -218,12 +219,11 @@ public class CacheClient {
         }
 
         // 缓存未命中，尝试获取互斥锁，获取后才能加载数据并缓存，防止缓存击穿
-        String lockKey = "lock:" + key;
-        RLock lock = redissonClient.getLock(lockKey);
-        boolean lockAcquired = lock.tryLock();
+        String lockKey = LockConstants.CACHE_LOCK_KEY_PREFIX + key;
+        boolean lockAcquired = keyLock.tryLock(lockKey);
 
         // 获取不到锁，最多重试 5 次，每次等待 50 毫秒，检查缓存仍未命中时重试
-        for (int retry = 0; retry < RedisConstants.LOCK_MAX_RETRY_COUNT && !lockAcquired; retry++) {
+        for (int retry = 0; retry < LockConstants.CACHE_LOCK_MAX_RETRY_COUNT && !lockAcquired; retry++) {
 
             try {
                 Thread.sleep(50); // 等待 50 毫秒后重试
@@ -235,7 +235,7 @@ public class CacheClient {
             if (value != null) {
                 return (value.isEmpty()) ? null : deSerialize(value, type);
             }
-            lockAcquired = lock.tryLock();
+            lockAcquired = keyLock.tryLock(lockKey);
         }
         if (!lockAcquired) {
             throw new CacheBusinessException("无法获取缓存锁！");
@@ -262,7 +262,7 @@ public class CacheClient {
             }
         } finally {
             // 释放锁，double check 或加载数据抛异常时也不能泄漏锁
-            lock.unlock();
+            keyLock.unlock(lockKey);
         }
         return result;
     }
@@ -343,8 +343,8 @@ public class CacheClient {
      * @return             1 表示已恢复，0 表示订单已存在或预扣不存在，-3 表示缓存缺失或用户标记异常
      */
     public Long restoreCouponReservation(Long couponId, Long userId, String orderNumber) {
-        RLock lock = redissonClient.getLock(RedisConstants.COUPON_ORDER_LOCK_KEY_PREFIX + orderNumber);
-        lock.lock();
+        String lockKey = LockConstants.COUPON_ORDER_LOCK_KEY_PREFIX + orderNumber;
+        keyLock.lock(lockKey);
         try {
             // 只有数据库中没有订单时才能补偿
             if (couponOrderMapper.selectByNumberAndUserId(orderNumber, userId) != null) {
@@ -357,7 +357,7 @@ public class CacheClient {
             return stringRedisTemplate.execute(
                     RESTORE_COUPON_RESERVATION_SCRIPT, keys, userId.toString(), orderNumber);
         } finally {
-            lock.unlock();
+            keyLock.unlock(lockKey);
         }
     }
 
